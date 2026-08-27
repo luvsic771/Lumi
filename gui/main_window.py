@@ -27,9 +27,12 @@ from PySide6.QtWidgets import (
 
 from app.app_context import AppContext
 from core.note_manager import NoteManager
+from core.reminder import ReminderService
+from core.scheduler import ReminderScheduler
 from core.task_manager import TaskManager
 from gui.icons import create_app_icon
 from gui.note_panel import NotePanel
+from gui.reminder_popup import ReminderPopup
 from gui.task_view import TaskView
 
 # 导航页面顺序（索引与 nav_buttons / stack 对齐）
@@ -108,9 +111,11 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.context = context
         self.tray: QSystemTrayIcon | None = None
+        self._popups: list[ReminderPopup] = []
         self._setup_window()
         self._build_ui()
         self._setup_tray()
+        self._setup_reminders()
 
     # ---- 窗口基础属性 ----
     def _setup_window(self) -> None:
@@ -210,6 +215,43 @@ class MainWindow(QMainWindow):
         layout.addWidget(label)
         layout.addStretch(1)
         return page
+
+    # ---- 时间提醒 ----
+    def _setup_reminders(self) -> None:
+        """创建提醒服务与调度器（托盘隐藏时依然工作）。"""
+        self.reminder_service = ReminderService(self.context.session_factory)
+        self.reminder_service.on_remind = self._show_reminder
+        interval_ms = self.context.config.reminder.scan_interval_seconds * 1000
+        self.reminder_scheduler = ReminderScheduler(
+            self.reminder_service, interval_ms, parent=self
+        )
+        self.reminder_scheduler.start()
+
+    def _show_reminder(self, task) -> None:  # noqa: ANN001
+        """到期任务 -> 弹出提醒窗口。"""
+        popup = ReminderPopup(task)
+        popup.opened.connect(self._on_reminder_open_task)
+        if self.context.config.reminder.sound_enabled:
+            QApplication.beep()
+        self._popups.append(popup)  # 防 GC
+        popup.finished.connect(
+            lambda: self._popups.remove(popup) if popup in self._popups else None
+        )
+        popup.show_popup()
+
+    def _on_reminder_open_task(self, task_id: int) -> None:
+        """提醒弹窗「打开任务」：切换到任务页并聚焦该任务。"""
+        self.show_normal()
+        self.switch_page(1)  # 任务页索引
+        self.task_view.reload()
+        # 高亮对应任务行
+        for i in range(self.task_view.list_widget.count()):
+            item = self.task_view.list_widget.item(i)
+            row = self.task_view.list_widget.itemWidget(item)
+            if row is not None and row.task_id == task_id:
+                self.task_view.list_widget.setCurrentItem(item)
+                self.task_view.list_widget.scrollToItem(item)
+                break
 
     def switch_page(self, index: int) -> None:
         """切换到指定导航页。"""

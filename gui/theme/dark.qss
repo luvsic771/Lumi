@@ -240,6 +240,39 @@ QPushButton#TaskActionButton:hover {
     color: #E8EAF2;
 }
 
+/* ============ 提醒弹窗 ============ */
+#PopupContainer {
+    background: #232A3C;
+    border-radius: 14px;
+}
+#PopupIcon {
+    font-size: 22px;
+}
+#PopupTitle {
+    color: #E8EAF2;
+    font-size: 15px;
+    font-weight: bold;
+}
+#PopupContent {
+    color: #B8BED0;
+    font-size: 13px;
+}
+#PopupMeta {
+    color: #6B7388;
+    font-size: 11px;
+}
+QPushButton#PopupButton {
+    background: #2A3150;
+    color: #E8EAF2;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+}
+QPushButton#PopupButton:hover {
+    background: #323A60;
+}
+
 /* 提示气泡 */
 QToolTip {
     background: #262C3D;
