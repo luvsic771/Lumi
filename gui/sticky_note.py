@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 from PySide6.QtCore import QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QMouseEvent
 from PySide6.QtWidgets import (
@@ -23,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.note_manager import NoteManager
+from gui.titlebar_icons import back_icon, pin_icon
 
 # 便签可选配色（深色主题协调）
 NOTE_COLORS = ("#3B4B8A", "#5A3B8A", "#3B6E8A", "#3B8A5E", "#8A6E3B", "#8A3B5E")
@@ -69,9 +72,19 @@ class StickyNoteWindow(QWidget):
         layout.setContentsMargins(14, 12, 14, 10)
         layout.setSpacing(8)
 
-        # 顶部工具行：颜色 / 标题 / 置顶 / 删除
+        # 顶部工具行：返回 / 颜色 / 标题 / 置顶 / 删除
         top = QHBoxLayout()
         top.setSpacing(6)
+
+        # 保存并返回（新增返回键，让"编辑完成"有明确出口）
+        self.back_btn = QPushButton()
+        self.back_btn.setObjectName("StickyToolButton")
+        self.back_btn.setIcon(back_icon())
+        self.back_btn.setFixedSize(28, 24)
+        self.back_btn.setToolTip("保存并返回便签列表")
+        self.back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.back_btn.clicked.connect(self._on_back)
+        top.addWidget(self.back_btn)
 
         self.color_btn = QPushButton()
         self.color_btn.setObjectName("StickyColorButton")
@@ -87,16 +100,20 @@ class StickyNoteWindow(QWidget):
         self.title_edit.setMaxLength(100)
         top.addWidget(self.title_edit, 1)
 
-        self.pin_btn = QPushButton("▲")
+        self.pin_btn = QPushButton()
         self.pin_btn.setObjectName("StickyToolButton")
+        self.pin_btn.setIcon(pin_icon())
+        self.pin_btn.setFixedSize(28, 24)
         self.pin_btn.setCheckable(True)
         self.pin_btn.setToolTip("置顶此便签")
+        self.pin_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.pin_btn.toggled.connect(self._on_pin_toggled)
         top.addWidget(self.pin_btn)
 
         self.delete_btn = QPushButton("🗑")
         self.delete_btn.setObjectName("StickyToolButton")
         self.delete_btn.setToolTip("删除便签")
+        self.delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.delete_btn.clicked.connect(self._on_delete)
         top.addWidget(self.delete_btn)
         layout.addLayout(top)
@@ -154,8 +171,16 @@ class StickyNoteWindow(QWidget):
     # ---- 置顶 ----
     def _on_pin_toggled(self, checked: bool) -> None:
         self.note.pinned = checked
+        # 图钉图标随置顶状态变色（灰 -> 主题蓝紫）
+        self.pin_btn.setIcon(pin_icon("#8B9CF8") if checked else pin_icon())
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)  # 便签窗口始终置顶
         self._schedule_save()
+
+    # ---- 返回 ----
+    def _on_back(self) -> None:
+        """保存并返回：写库后关闭便签窗口（closeEvent 会再兜底保存一次）。"""
+        self.save()
+        self.close()
 
     # ---- 删除 ----
     def _on_delete(self) -> None:
@@ -164,12 +189,13 @@ class StickyNoteWindow(QWidget):
 
     # ---- 保存 ----
     def _schedule_save(self) -> None:
-        """防抖：停止并重启保存定时器。"""
+        """防抖：停止并重启保存定时器，并给出"正在编辑"反馈。"""
         self._save_timer.stop()
         self._save_timer.start()
+        self.meta_label.setText("正在编辑…")
 
     def save(self) -> None:
-        """立即把界面内容写回数据库。"""
+        """立即把界面内容写回数据库，并提示保存成功。"""
         self.manager.update(
             self.note.id,
             title=self.title_edit.text().strip(),
@@ -177,9 +203,10 @@ class StickyNoteWindow(QWidget):
             color=self.note.color,
             pinned=self.pin_btn.isChecked(),
         )
-        self._update_meta()
+        self.meta_label.setText(f"已保存 {datetime.now():%H:%M}")
 
     def _update_meta(self) -> None:
+        """初始载入时显示数据库里的更新时间。"""
         self.meta_label.setText(f"更新于 {self.note.updated_at:%H:%M}" if self.note.updated_at else "")
 
     # ---- 拖拽移动 ----

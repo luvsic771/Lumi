@@ -40,6 +40,7 @@ from gui.chat_view import ChatView
 from gui.icons import create_app_icon
 from gui.note_panel import NotePanel
 from gui.pomodoro import PomodoroView
+from gui.titlebar_icons import close_icon, minimize_icon, pin_icon
 from gui.reminder_popup import ReminderPopup
 from gui.settings_view import SettingsView
 from gui.task_view import TaskView
@@ -71,27 +72,44 @@ class TitleBar(QWidget):
         layout.addWidget(title)
         layout.addStretch(1)
 
-        # 窗口置顶（可勾选）
-        self.pin_btn = QPushButton("▲")
+        # 窗口置顶（可勾选，图钉图标随状态变色）
+        self.pin_btn = QPushButton()
         self.pin_btn.setObjectName("PinButton")
         self.pin_btn.setToolTip("窗口置顶")
         self.pin_btn.setCheckable(True)
+        self.pin_btn.setIcon(pin_icon())
+        self.pin_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pin_btn.setFixedSize(34, 28)
+        self.pin_btn.toggled.connect(self._on_pin_visual)
         self.pin_btn.toggled.connect(self._toggle_pin)
         layout.addWidget(self.pin_btn)
 
         # 最小化
-        min_btn = QPushButton("－")
+        min_btn = QPushButton()
         min_btn.setObjectName("TitleBarButton")
         min_btn.setToolTip("最小化")
+        min_btn.setIcon(minimize_icon())
+        min_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        min_btn.setFixedSize(34, 28)
         min_btn.clicked.connect(self._window.showMinimized)
         layout.addWidget(min_btn)
 
-        # 关闭
-        close_btn = QPushButton("✕")
+        # 关闭（悬停红色底，白色 X 清晰）
+        close_btn = QPushButton()
         close_btn.setObjectName("CloseButton")
-        close_btn.setToolTip("关闭")
+        close_btn.setToolTip("退出")
+        close_btn.setIcon(close_icon())
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.setFixedSize(34, 28)
         close_btn.clicked.connect(self._window.close)
         layout.addWidget(close_btn)
+
+    def _on_pin_visual(self, checked: bool) -> None:
+        """置顶按钮图标随勾选状态切换颜色。"""
+        if checked:
+            self.pin_btn.setIcon(pin_icon("#8B9CF8"))
+        else:
+            self.pin_btn.setIcon(pin_icon())
 
     def _toggle_pin(self, checked: bool) -> None:
         """切换窗口置顶（修改窗口标志后需重新 show 才生效）。"""

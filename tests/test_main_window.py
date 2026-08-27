@@ -69,3 +69,17 @@ def test_tray_handling_safe(qt_app, tmp_path):
     window = _make_window(tmp_path)
     assert hasattr(window, "tray")
     window.close()
+
+
+def test_title_bar_buttons_icons_and_tooltips(qt_app, tmp_path):
+    """标题栏按钮：图钉/最小化/关闭均带图标与功能提示。"""
+    from PySide6.QtWidgets import QPushButton
+
+    window = _make_window(tmp_path)
+    tb = window.title_bar
+    assert tb.pin_btn.toolTip() == "窗口置顶"
+    assert not tb.pin_btn.icon().isNull()
+    tooltips = {b.toolTip() for b in tb.findChildren(QPushButton)}
+    assert "最小化" in tooltips
+    assert "退出" in tooltips
+    window.close()
