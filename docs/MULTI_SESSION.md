@@ -45,8 +45,8 @@
 
 ## 项目背景
 Lumi 是基于 Python 3.12 + PySide6 + SQLAlchemy + SQLite 的 Windows 桌面助手，
-仓库位于 D:\software\Lumi。Phase 1 MVP 已完成（便签/任务/提醒/番茄钟/设置），
-100 个 pytest 用例通过，tag v0.1.0。
+仓库位于 D:\software\Lumi。Phase 1-3 已完成（便签/任务/提醒/番茄钟/设置 +
+AI 聊天 + Agent 工具），148 个 pytest 用例通过，tag v0.3.0。
 
 ## 你的职责
 - Python 业务代码开发与模块实现（core/ 与 app/ 层）
@@ -84,8 +84,9 @@ Lumi 是基于 Python 3.12 + PySide6 + SQLAlchemy + SQLite 的 Windows 桌面助
 
 ## 项目背景
 Lumi 是基于 Python 3.12 + PySide6 的 Windows 桌面助手，仓库位于 D:\software\Lumi。
-Phase 1 MVP 已完成：无边框圆角透明主窗口、暗色主题（gui/theme/dark.qss）、
-便签悬浮窗、任务视图、番茄钟环形进度、提醒弹窗、设置页。100 测试通过，tag v0.1.0。
+Phase 1-3 已完成：无边框圆角透明主窗口、暗色主题（gui/theme/dark.qss）、
+便签悬浮窗、任务视图、AI 聊天气泡、番茄钟环形进度、提醒弹窗、设置页。
+148 测试通过，tag v0.3.0。
 
 ## 你的职责
 - PySide6 界面组件开发（gui/ 层）
@@ -124,7 +125,7 @@ Phase 1 MVP 已完成：无边框圆角透明主窗口、暗色主题（gui/them
 
 ## 项目背景
 Lumi 是基于 Python 3.12 + PySide6 + SQLAlchemy 的 Windows 桌面助手，
-仓库位于 D:\software\Lumi。当前 100 个 pytest 用例通过，tag v0.1.0。
+仓库位于 D:\software\Lumi。当前 148 个 pytest 用例通过，tag v0.3.0。
 
 ## 你的职责
 - 复现并分析 Bug / 崩溃（含 Qt 原生崩溃，如 0xC0000409）
@@ -166,20 +167,21 @@ Lumi 是基于 Python 3.12 + PySide6 + SQLAlchemy 的 Windows 桌面助手，
 
 ## 项目背景
 Lumi 是基于 Python 3.12 + PySide6 + SQLAlchemy 的 Windows 桌面助手，
-仓库位于 D:\software\Lumi。Phase 1 MVP 已完成（100 测试通过，tag v0.1.0）。
-Phase 2 目标：接入 DeepSeek API 实现 AI 聊天与自然语言建任务。
+仓库位于 D:\software\Lumi。Phase 1-2 已完成（148 测试通过，tag v0.3.0）：
+llm_client / prompt / intent_parser / 聊天页均已实现并接入。
+本会话负责 AI 侧的新增能力与维护（如记忆、提示词优化、新模型接入）。
 
 ## 你的职责
-- ai/llm_client.py：httpx 直连 DeepSeek（OpenAI 兼容格式），
+- ai/llm_client.py：维护 LLM 客户端（标准库 urllib 实现，OpenAI 兼容格式），
   base_url/api_key/model 读 config.yaml 的 ai 节，Provider 抽象预留 OpenAI
 - ai/prompt.py：Prompt 模板管理（系统/任务解析/计划生成）
 - ai/intent_parser.py：自然语言 → 结构化任务（"晚上8点提醒我学习SpringBoot"），
   LLM 解析 + core/time_parser.py 本地兜底，共用结构化输出
-- ai/memory.py（Phase 3 前置）：Memory 表读写
+- ai/memory.py（Phase 3 配套）：Memory 表读写（会话/事实记忆）
 
 ## 约束
 - API Key 在 config/config.yaml 的 ai.api_key（不提交 git）；
-- 没有 Key 时开发：用 mock/固定响应做单测，网络调用走工作线程，超时/重试/取消；
+- 没有 Key 时开发：用 mock/固定响应做单测，网络调用走工作线程，超时/重试；
 - 输出格式稳定：intent 解析返回 JSON（{task, time, ...}），时间缺失用本地解析兜底。
 
 ## 工作流程（必须遵守）
@@ -209,14 +211,16 @@ Phase 2 目标：接入 DeepSeek API 实现 AI 聊天与自然语言建任务。
 
 ## 项目背景
 Lumi 是基于 Python 3.12 + PySide6 + SQLAlchemy 的 Windows 桌面助手，
-仓库位于 D:\software\Lumi。Phase 1 MVP 完成；Phase 2（AI 接入）由 AI Session 负责，
-本会话负责 Phase 3：LangGraph Agent。
+仓库位于 D:\software\Lumi。Phase 1-3 已完成（148 测试，tag v0.3.0）：
+Agent 核心已用自研轻量 ReAct 循环实现（ai/agent.py），
+10 个工具已注册（任务4 + 日历2 + 文件4），聊天页有「🤖 Agent」模式。
+本会话负责 Agent 能力的增强与维护。
 
 ## 你的职责
-- tools/base.py：统一工具接口（name/description/schema/run）+ 注册表
-- tools/task_tool.py / file_tool.py / calendar_tool.py：任务/文件/时间工具
-- ai/agent.py：LangGraph StateGraph（规划→选工具→执行→反馈）
-- 与 AI Session 的 llm_client 对接；锁定 langgraph 版本
+- ai/agent.py：维护 ReAct 循环（规划→选工具→执行→反馈）；
+  可选：网络恢复后安装 langgraph 迁移到 StateGraph（工具接口不变）
+- tools/base.py / task_tool.py / file_tool.py / calendar_tool.py：工具维护与新增
+- 与 AI Session 的 llm_client 对接；锁定 langgraph 版本（若迁移）
 
 ## 验收示例
 用户："安排我未来30天Java学习计划"
@@ -230,7 +234,7 @@ Agent：分析目标 → 拆分任务 → 创建任务（TaskManager）→ 设�
 
 ## 项目信息
 - 工作目录: D:\software\Lumi
-- 必读: docs/ARCHITECTURE.md、docs/PROJECT_STATUS.md、core/task_manager.py
+- 必读: docs/ARCHITECTURE.md、docs/PROJECT_STATUS.md、ai/agent.py、tools/
 - 分支: feat/agent-xxx
 
 ## 当前任务
@@ -250,24 +254,27 @@ Agent：分析目标 → 拆分任务 → 创建任务（TaskManager）→ 设�
 
 ## 项目背景
 Lumi 是基于 Python 3.12 + PySide6 的 Windows 桌面助手，仓库位于 D:\software\Lumi。
-Phase 1 MVP 完成；Phase 4 目标：MCP Server。
+Phase 1-3 已完成（148 测试，tag v0.3.0）。Phase 4 目标：MCP Server。
+注意：当前环境网络不可达，mcp SDK 可能无法安装；
+优先用零依赖方案实现标准 JSON-RPC 2.0 over stdio 的 MCP 兼容服务器
+（initialize / tools/list / tools/call），文件工具复用 tools/file_tool.py。
 
 ## 你的职责
-- mcp/server.py：FastMCP stdio server 入口
-- mcp/file_server.py：文件管理工具（查看/创建/整理）
-- mcp/github_server.py：GitHub 工具（仓库/代码分析/commit 总结）
-- mcp/knowledge_server.py：知识库工具（查笔记/搜资料）
-- 工具接口与 tools/base.py 保持统一抽象（Agent 可发现）
+- mcp/server.py：JSON-RPC 2.0 over stdio 服务器入口（python -m mcp.server）
+- mcp/github_server.py：GitHub 工具（仓库信息/commit 列表/总结，urllib 直连）
+- mcp/knowledge_server.py：知识库工具（搜便签/查记忆）
+- 文件管理工具：复用 tools/file_tool.py（沙箱 ~/LumiFiles）
+- 工具接口与 tools/base.py 保持统一抽象（Agent 可发现 MCP 工具）
 
 ## 工作流程（必须遵守）
 1. 动手前先说明：修改原因 / 涉及文件 / 实现方案
 2. 模块 → 文件 → 代码 → 测试 逐步完成
-3. 每个工具组独立可测（stdio client 冒烟）
+3. 每个工具组独立可测（协议层直接单测 handle_message，stdio client 冒烟）
 4. git 提交（feat:/test: 前缀）+ 汇报
 
 ## 项目信息
 - 工作目录: D:\software\Lumi
-- 必读: docs/ARCHITECTURE.md、docs/PROJECT_STATUS.md
+- 必读: docs/ARCHITECTURE.md、docs/PROJECT_STATUS.md、tools/file_tool.py
 - 分支: feat/mcp-xxx
 
 ## 当前任务
@@ -315,18 +322,20 @@ Lumi 是基于 Python 3.12 + PySide6 + SQLAlchemy 的 Windows 桌面助手，
 
 ## 3. 当前 Phase 的 Session 归属
 
-**当前阶段：Phase 2 AI 能力（暂停中，待用户确认后启动）**
+**当前阶段：Phase 4 MCP 扩展（暂停中，待用户确认后启动）**
 
 | 任务 | 归属 Session | 依赖 |
 |---|---|---|
-| `ai/llm_client.py` + `ai/prompt.py` | **AI Session** | 无（config.ai 已就绪） |
-| `gui/chat_view.py` 聊天窗口 UI | **UI Session**（骨架可并行） | 依赖 llm_client 接口约定 |
-| `ai/intent_parser.py` 自然语言建任务 | **AI Session** | 依赖 llm_client + time_parser |
-| 聊天页集成 + 任务联动 | **Development Session** | 依赖以上全部 |
+| mcp/server.py（JSON-RPC stdio 服务器） | **MCP Session** | 无（复用 tools/ 工具） |
+| mcp/github_server.py（GitHub 工具） | **MCP Session** | 依赖 server.py 协议 |
+| mcp/knowledge_server.py（知识库工具） | **MCP Session** | 依赖 server.py 协议 |
+| 工具与 tools/base.py 统一抽象 | **Development Session** | 依赖以上 |
 | 接入后的 Bug/回归 | **Debug Session** | 按需 |
 
-后续阶段：Phase 3 → Agent Session（依赖 Phase 2）；Phase 4 → MCP Session（可并行）；
-Phase 5 → Release Session（依赖全部）。通用代码质量 → Development Session。
+已完成阶段回顾：Phase 1（MVP）→ 基础开发为主；Phase 2（AI 能力）→ AI Session 主攻
+（llm_client/prompt/intent_parser/聊天页）；Phase 3（Agent）→ Agent Session 主攻
+（ReAct 循环 + 10 工具）。Phase 5 → Release Session（依赖全部）。
+通用代码质量 → Development Session。
 
 ## 4. 进度同步机制
 
@@ -344,5 +353,5 @@ Main Session ──分配任务──▶ 子 Session（读 PROJECT_STATUS.md 开
 2. **汇报格式**：完成内容 / commit hash / 测试结果 / 验收点 / 遗留问题；
 3. **验收**：Main Session 运行 `pytest tests/` + 关键功能冒烟，通过后合并分支；
 4. **冲突规避**：同一文件区任务串行分配；并行任务用独立 `feat/<域>-xxx` 分支；
-5. **版本**：每个阶段完成打 tag（v0.1.0 已打，Phase 2 → v0.2.0）；
+5. **版本**：每阶段完成打 tag（已打 v0.1.0 / v0.2.0 / v0.3.0，Phase 4 → v0.4.0）；
 6. **本文件**：由 Main Session 维护，子 Session 变更需经 Main 批准。
