@@ -3,11 +3,14 @@
 实现要点：
 - 无边框 + 透明背景 + 圆角容器 + 阴影（Fluent 风格卡片）；
 - 自实现标题栏（拖拽移动 / 最小化 / 置顶 / 关闭）；
-- 左侧导航 + QStackedWidget 内容区（便签/任务/番茄钟/设置占位页）；
+- 左侧导航 + QStackedWidget 内容区（AI聊天/便签/任务/番茄钟/设置）；
 - 系统托盘常驻：关闭按钮隐藏窗口，托盘菜单控制显示与退出；
-- 主题 / 置顶 / 托盘行为由 AppContext.config 驱动。
+- 时间提醒：周期扫描到期任务弹窗，托盘隐藏时依然工作；
+- Agent：注册任务/日历/文件工具，供聊天页 Agent 模式调用。
 """
 from __future__ import annotations
+
+from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor, QMouseEvent
@@ -25,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ai.agent import Agent
 from ai.intent_parser import IntentParser
 from app.app_context import AppContext
 from core.focus_manager import FocusManager
@@ -39,6 +43,10 @@ from gui.pomodoro import PomodoroView
 from gui.reminder_popup import ReminderPopup
 from gui.settings_view import SettingsView
 from gui.task_view import TaskView
+from tools.base import ToolRegistry
+from tools.calendar_tool import build_calendar_tools
+from tools.file_tool import build_file_tools
+from tools.task_tool import build_task_tools
 
 # 导航页面顺序（索引与 nav_buttons / stack 对齐）
 NAV_PAGES = ("AI 聊天", "便签", "任务", "番茄钟", "设置")
@@ -192,11 +200,15 @@ class MainWindow(QMainWindow):
         self.note_manager = NoteManager(self.context.session_factory)
         self.task_manager = TaskManager(self.context.session_factory)
         self.focus_manager = FocusManager(self.context.session_factory)
+        self._setup_agent()
 
         # 页面按 NAV_PAGES 顺序入栈
         self.intent_parser = IntentParser(self.context.llm)
         self.chat_view = ChatView(
-            self.context.llm, self.intent_parser, self.task_manager
+            self.context.llm,
+            self.intent_parser,
+            self.task_manager,
+            agent=self.agent,
         )
         self.stack.addWidget(self.chat_view)  # 0: AI 聊天
 
@@ -232,6 +244,16 @@ class MainWindow(QMainWindow):
         layout.addWidget(label)
         layout.addStretch(1)
         return page
+
+    def _setup_agent(self) -> None:
+        """注册 Agent 工具（任务/日历/文件）并创建 Agent。"""
+        registry = ToolRegistry()
+        registry.register_all(build_task_tools(self.task_manager))
+        registry.register_all(build_calendar_tools(self.task_manager))
+        # 文件工具限定在用户目录下的 LumiFiles
+        files_root = Path.home() / "LumiFiles"
+        registry.register_all(build_file_tools(files_root))
+        self.agent = Agent(self.context.llm, registry)
 
     # ---- 时间提醒 ----
     def _setup_reminders(self) -> None:

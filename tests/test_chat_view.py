@@ -25,12 +25,14 @@ def qt_app():
 
 
 class FakeLLM:
-    """本地模拟 LLM 客户端。"""
+    """本地模拟 LLM 客户端（同时支持 chat 与 chat_json）。"""
 
-    def __init__(self, reply="好的，已收到！", configured=True, error=None):
+    def __init__(self, reply="好的，已收到！", configured=True, error=None,
+                 json_responses=None):
         self._reply = reply
         self._configured = configured
         self._error = error
+        self._json_responses = list(json_responses or [])
         self.calls = []
 
     def is_configured(self) -> bool:
@@ -41,6 +43,14 @@ class FakeLLM:
         if self._error:
             raise self._error
         return self._reply
+
+    def chat_json(self, messages, **kwargs):
+        self.calls.append(messages)
+        if self._error:
+            raise self._error
+        if self._json_responses:
+            return self._json_responses.pop(0)
+        return {"answer": "完成"}
 
 
 def _make_view(tmp_path, llm=None) -> tuple[ChatView, TaskManager]:
@@ -134,4 +144,37 @@ def test_busy_state_blocks_double_send(qt_app, tmp_path):
     assert not view.send_btn.isEnabled()
     assert not view.input_edit.isEnabled()
     view._worker.wait(3000)
+    view.deleteLater()
+
+
+def test_agent_mode_creates_task_via_tools(qt_app, tmp_path):
+    """Agent 模式：规划→调用 create_task 工具→任务落库并显示步骤。"""
+    from ai.agent import Agent
+    from core.database import create_db_engine, create_session_factory, init_db
+    from tools.base import ToolRegistry
+    from tools.task_tool import build_task_tools
+
+    engine = create_db_engine(tmp_path / "agent.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    tasks = TaskManager(factory)
+
+    llm = FakeLLM(json_responses=[
+        {"thought": "先建任务", "tool": "create_task",
+         "args": {"title": "30天Java计划", "category": "学习"}},
+        {"answer": "已创建 Java 学习任务。"},
+    ])
+    registry = ToolRegistry()
+    registry.register_all(build_task_tools(tasks))
+    agent = Agent(llm, registry)
+
+    view = ChatView(llm, IntentParser(llm=None), tasks, agent=agent)
+    view.agent_check.setChecked(True)
+    view.input_edit.setPlainText("安排我未来30天Java学习计划")
+    view._send()
+    view._worker.wait(3000)
+    QApplication.processEvents()
+
+    assert tasks.list()[0].title == "30天Java计划"
+    assert view.message_list.count() >= 3  # 欢迎 + 用户 + Agent 结果
     view.deleteLater()

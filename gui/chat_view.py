@@ -11,6 +11,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSize, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ai.agent import Agent
 from ai.intent_parser import IntentParser
 from ai.llm_client import LLMClient, LLMNotConfiguredError
 from ai.prompt import build_chat_messages
@@ -55,25 +57,53 @@ class ChatWorker(QThread):
             self.reply_ready.emit(f"⚠️ AI 调用失败：{exc}", False)
 
 
+class AgentWorker(QThread):
+    """后台执行 Agent 任务的工作线程。"""
+
+    result_ready = Signal(str, bool)
+
+    def __init__(self, agent: Agent, user_input: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._agent = agent
+        self._input = user_input
+
+    def run(self) -> None:
+        try:
+            result = self._agent.run(self._input)
+            text = result.answer
+            if result.steps:
+                lines = [f"· {s.tool}({s.args}) → {s.result}" for s in result.steps]
+                text += "\n\n" + "\n".join(lines)
+            self.result_ready.emit(text, result.ok)
+        except Exception as exc:  # noqa: BLE001
+            self.result_ready.emit(f"⚠️ Agent 执行失败：{exc}", False)
+
+
 class ChatView(QWidget):
-    """AI 聊天面板（主窗口「AI 聊天」页）。"""
+    """AI 聊天面板（主窗口「AI 聊天」页）。
+
+    普通模式：直接与 LLM 对话 + 意图解析自动建任务；
+    Agent 模式：由 Agent 规划并调用任务/日历/文件工具完成任务。
+    """
 
     def __init__(
         self,
         llm: LLMClient,
         intent_parser: IntentParser,
         task_manager: TaskManager,
+        agent: Agent | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.llm = llm
         self.intent_parser = intent_parser
         self.task_manager = task_manager
+        self.agent = agent
         self._history: list[dict[str, str]] = []
-        self._worker: ChatWorker | None = None
+        self._worker: QThread | None = None
         self._pending_task_note: str | None = None
         self._build_ui()
-        self._append_message("助手", "你好，我是 Lumi ✦\n可以问我任何问题，也可以说\"晚上8点提醒我学习SpringBoot\"让我帮你建任务。")
+        self._append_message("助手", "你好，我是 Lumi ✦\n可以问我任何问题，也可以说\"晚上8点提醒我学习SpringBoot\"让我帮你建任务。\n勾选「Agent」可让我自动规划并调用工具完成任务。")
 
     # ---- UI ----
     def _build_ui(self) -> None:
@@ -86,6 +116,12 @@ class ChatView(QWidget):
         title.setObjectName("PageTitle")
         header.addWidget(title)
         header.addStretch(1)
+
+        self.agent_check = QCheckBox("🤖 Agent")
+        self.agent_check.setObjectName("SettingCheck")
+        self.agent_check.setToolTip("Agent 模式：自动规划并调用任务/日历/文件工具")
+        header.addWidget(self.agent_check)
+
         status = QLabel("已连接" if self.llm.is_configured() else "未配置 API Key")
         status.setObjectName("ChatStatus")
         header.addWidget(status)
@@ -174,13 +210,19 @@ class ChatView(QWidget):
                 f"\n\n✅ 已自动创建任务「{task.title}」{time_text}"
             )
 
-        # 启动工作线程
-        messages = build_chat_messages(self._history[:-1], text)
+        # 启动工作线程（Agent 模式或普通聊天）
         self._set_busy(True)
-        self._worker = ChatWorker(self.llm, messages, parent=self)
-        self._worker.reply_ready.connect(self._on_reply)
-        self._worker.finished.connect(self._on_worker_finished)
-        self._worker.start()
+        if self.agent is not None and self.agent_check.isChecked():
+            worker: QThread = AgentWorker(self.agent, text, parent=self)
+        else:
+            worker = ChatWorker(self.llm, build_chat_messages(self._history[:-1], text), parent=self)
+        if isinstance(worker, AgentWorker):
+            worker.result_ready.connect(self._on_reply)
+        else:
+            worker.reply_ready.connect(self._on_reply)
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        worker.start()
 
     def _on_reply(self, reply: str, ok: bool) -> None:
         # 任务确认始终追加（即使 AI 回复失败，本地建任务也已成功）
