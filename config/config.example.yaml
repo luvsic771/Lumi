@@ -8,6 +8,7 @@ app:
   theme: dark               # 主题: dark / light
   always_on_top: false      # 窗口默认置顶
   tray_enabled: true        # 启用系统托盘常驻
+  show_pet: true            # 显示猫咪 AI 桌宠
 
 database:
   path: database/assistant.db   # SQLite 文件路径（相对项目根目录）

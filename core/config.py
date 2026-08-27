@@ -31,6 +31,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "theme": "dark",
         "always_on_top": False,
         "tray_enabled": True,
+        "show_pet": True,
     },
     "database": {
         "path": "database/assistant.db",
@@ -58,6 +59,7 @@ class AppConfig:
     theme: str = "dark"
     always_on_top: bool = False
     tray_enabled: bool = True
+    show_pet: bool = True  # 启动时显示猫咪 AI 桌宠
 
 
 @dataclass

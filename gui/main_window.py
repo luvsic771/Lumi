@@ -39,6 +39,7 @@ from core.task_manager import TaskManager
 from gui.chat_view import ChatView
 from gui.icons import create_app_icon
 from gui.note_panel import NotePanel
+from gui.pet import LumiPet
 from gui.pomodoro import PomodoroView
 from gui.titlebar_icons import close_icon, minimize_icon, pin_icon
 from gui.reminder_popup import ReminderPopup
@@ -147,6 +148,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._setup_tray()
         self._setup_reminders()
+        self._setup_pet()
 
     # ---- 窗口基础属性 ----
     def _setup_window(self) -> None:
@@ -240,7 +242,9 @@ class MainWindow(QMainWindow):
         self.pomodoro_view = PomodoroView(self.focus_manager, self.task_manager)
         self.stack.addWidget(self.pomodoro_view)  # 3: 番茄钟
 
-        self.settings_view = SettingsView(self.context)
+        self.settings_view = SettingsView(
+            self.context, on_pet_toggled=self._set_pet_visible
+        )
         self.stack.addWidget(self.settings_view)  # 4: 设置
 
         root_layout.addWidget(sidebar)
@@ -317,6 +321,27 @@ class MainWindow(QMainWindow):
         for i, btn in enumerate(self.nav_buttons):
             btn.setChecked(i == index)
 
+    # ---- 猫咪桌宠 ----
+    def _setup_pet(self) -> None:
+        """按配置创建桌宠（设置页开关可随时显隐）。"""
+        self.pet: LumiPet | None = None
+        if self.context.config.app.show_pet:
+            self._create_pet()
+
+    def _create_pet(self) -> None:
+        """创建并显示桌宠（幂等：已存在则复用）。"""
+        if self.pet is None:
+            self.pet = LumiPet(show_main=self.show_normal)
+        self.pet.show()
+
+    def _set_pet_visible(self, visible: bool) -> None:
+        """设置页「显示桌宠」开关回调：创建/隐藏桌宠。"""
+        self.context.config.app.show_pet = visible
+        if visible:
+            self._create_pet()
+        elif self.pet is not None:
+            self.pet.hide()
+
     # ---- 系统托盘 ----
     def _setup_tray(self) -> None:
         if not self.context.config.app.tray_enabled:
@@ -359,4 +384,7 @@ class MainWindow(QMainWindow):
             )
             event.ignore()
         else:
+            # 真正退出时关闭桌宠（停止其动画定时器）
+            if self.pet is not None:
+                self.pet.close()
             event.accept()
