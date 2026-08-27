@@ -13,18 +13,18 @@
 | Phase 1 | MVP（便签/任务/提醒/番茄钟/设置） | ✅ 完成（tag v0.1.0） |
 | Phase 2 | AI：DeepSeek 聊天 + 自然语言建任务 | ✅ 完成（tag v0.2.0） |
 | Phase 3 | Agent：ReAct 循环 + 任务/日历/文件工具 | ✅ 开发完成（tag v0.3.0，待实测） |
-| Phase 4 | MCP：文件/GitHub/知识库 | 未开始 |
+| Phase 4 | MCP：JSON-RPC stdio 服务器 + 记忆（骨架✅，GitHub/知识库⏳） | 进行中（约 60%） |
 | Phase 5 | 桌宠/动画/PyInstaller 打包 | 未开始 |
 
 ## 版本与分支
 
-- 当前 tag：`v0.3.0`（Phase 3 Agent 能力）
+- 当前 tag：`v0.3.0`（Phase 3 Agent 能力；v0.4.0 待 Phase 4 完全后打）
 - main 分支：commit 见 `git log --oneline`
 - 进行中分支：无
 
 ## 测试基线
 
-- `pytest tests/`：**148 passed**
+- `pytest tests/`：**207 passed**
 - 运行：`.\.venv\Scripts\python.exe -m pytest tests/`
 - 注意：测试必须隔离写盘路径（monkeypatch `core.config.DEFAULT_CONFIG_PATH`），
   禁止污染真实 `config/config.yaml`
@@ -67,12 +67,27 @@
 - ✅ 主窗口注册 10 个工具，E2E 验证降级链路
 - ⏳ 待实测：填入 api_key 后验证"安排30天Java学习计划"完整拆解链路
 
-## Phase 4 任务队列
+## Phase 4 完成情况
 
-1. `[MCP Session]` mcp/server.py：FastMCP stdio server 入口
-2. `[MCP Session]` mcp/file_server.py / github_server.py / knowledge_server.py
-3. `[MCP Session]` 工具与 tools/base.py 统一抽象（Agent 可发现 MCP 工具）
-4. `[Debug Session]` 按需回归
+**已建（其他会话已完成并提交）**：
+- ✅ mcp/protocol.py（JSON-RPC 协议层）+ mcp/server.py（McpServer，stdio 服务器）
+- ✅ 默认工具注册 build_default_registry（任务4/日历2/文件4，复用 tools/）
+- ✅ AI 记忆模块 ai/memory.py + 上下文 ai/context.py（接线 + 测试）
+- ✅ 测试 test_mcp_protocol.py / test_mcp_stdio.py / test_memory.py / test_context.py（合计 +59 用例）
+
+**待开发（Phase 4 剩余）**：
+- ⏳ mcp/github_server.py：GitHub 工具（查看仓库/分析代码/总结 commit，urllib+可选 token）
+- ⏳ mcp/knowledge_server.py：知识库工具（查询笔记/搜索资料，本地 Note/Memory）
+- ⏳ 规范三子文件结构（file_server.py / github_server.py / knowledge_server.py）并注册
+- ⏳ 打 v0.4.0 tag + 更新本状态文档
+
+## Phase 4 任务队列（剩余）
+
+1. `[MCP Session]` mcp/github_server.py（GitHub 工具，build 加入 registry）
+2. `[MCP Session]` mcp/knowledge_server.py（知识库工具，搜便签/查记忆）
+3. `[MCP Session]` mcp/file_server.py（文件工具壳层，复用 tools/file_tool.py）
+4. `[Development]` 工具与 tools/base.py 统一 + 新增测试 + 全量回归
+5. `[Main]` 打 v0.4.0 tag + 更新状态文档
 
 ## 完成汇报模板（子 Session 使用）
 
