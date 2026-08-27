@@ -1,0 +1,82 @@
+"""数据库引擎与会话管理。
+
+设计要点：
+- SQLite 开启 WAL 模式与外键约束（每连接生效）；
+- 每线程独立 session（sessionmaker 工厂 + session_scope 上下文），
+  规避多线程共享 session 导致的并发问题；
+- init_db() 建表幂等，可安全重复调用；
+- 所有会话操作必须通过 session_scope 提交/回滚，保证事务一致性。
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from core import models  # noqa: F401  # 确保模型类注册到 metadata
+
+
+def create_db_engine(db_path: Path | str, echo: bool = False) -> Engine:
+    """创建 SQLite 引擎，自动创建父目录并启用 WAL/外键。
+
+    :param db_path: 数据库文件路径（推荐绝对路径，来自 Config.database.resolved_path）
+    :param echo: 是否打印 SQL 日志（调试用）
+    """
+    path = Path(db_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # sqlite:/// 后接 posix 风格路径，兼容 Windows 绝对路径
+    url = f"sqlite:///{path.as_posix()}"
+    engine = create_engine(  # noqa: F821  # SQLAlchemy.create_engine
+        url,
+        connect_args={"check_same_thread": False},  # 允许跨线程获取连接（每个线程独立使用）
+        echo=echo,
+    )
+    _register_sqlite_pragmas(engine)
+    return engine
+
+
+def _register_sqlite_pragmas(engine: Engine) -> None:
+    """每个新连接建立时执行 PRAGMA 设置。"""
+
+    @event.listens_for(engine, "connect")
+    def _set_pragmas(dbapi_connection, _connection_record) -> None:  # noqa: ANN001
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA journal_mode=WAL")
+        finally:
+            cursor.close()
+
+
+def create_session_factory(engine: Engine) -> sessionmaker[Session]:
+    """创建会话工厂（线程安全，每个线程各自创建 Session 实例）。"""
+    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def init_db(engine: Engine) -> None:
+    """初始化数据库：创建全部表（幂等）。"""
+    models.Base.metadata.create_all(engine)
+
+
+@contextmanager
+def session_scope(factory: sessionmaker[Session]) -> Iterator[Session]:
+    """事务作用域：正常退出提交，异常回滚，最后关闭会话。
+
+    用法::
+
+        with session_scope(factory) as session:
+            session.add(obj)
+    """
+    session = factory()
+    try:
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
