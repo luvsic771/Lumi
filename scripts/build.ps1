@@ -21,7 +21,10 @@ param(
     [switch]$OneFile
 )
 
-$ErrorActionPreference = 'Stop'
+# 注意：勿用 'Stop' —— Windows PowerShell 5.1 会把原生命令的 stderr 输出
+# （如 Qt 的 QFontDatabase 警告）当作终止错误，导致图标步骤/打包中途失败。
+# 失败检测依赖下方显式的 $LASTEXITCODE 检查。
+$ErrorActionPreference = 'Continue'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
