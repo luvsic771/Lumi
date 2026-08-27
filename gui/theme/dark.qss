@@ -273,6 +273,12 @@ QPushButton#PopupButton:hover {
     background: #323A60;
 }
 
+/* ============ 番茄钟页 ============ */
+#PomodoroStats {
+    color: #8B9CF8;
+    font-size: 13px;
+}
+
 /* 提示气泡 */
 QToolTip {
     background: #262C3D;

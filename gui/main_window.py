@@ -26,12 +26,14 @@ from PySide6.QtWidgets import (
 )
 
 from app.app_context import AppContext
+from core.focus_manager import FocusManager
 from core.note_manager import NoteManager
 from core.reminder import ReminderService
 from core.scheduler import ReminderScheduler
 from core.task_manager import TaskManager
 from gui.icons import create_app_icon
 from gui.note_panel import NotePanel
+from gui.pomodoro import PomodoroView
 from gui.reminder_popup import ReminderPopup
 from gui.task_view import TaskView
 
@@ -183,7 +185,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         content_layout.addWidget(self.stack, 1)
 
-        # 便签页 / 任务页（真实实现），其余页面占位
+        # 便签页 / 任务页 / 番茄钟页（真实实现），设置页占位
         self.note_manager = NoteManager(self.context.session_factory)
         self.note_panel = NotePanel(self.note_manager)
         self.stack.addWidget(self.note_panel)
@@ -192,7 +194,11 @@ class MainWindow(QMainWindow):
         self.task_view = TaskView(self.task_manager)
         self.stack.addWidget(self.task_view)
 
-        for name in NAV_PAGES[2:]:
+        self.focus_manager = FocusManager(self.context.session_factory)
+        self.pomodoro_view = PomodoroView(self.focus_manager, self.task_manager)
+        self.stack.addWidget(self.pomodoro_view)
+
+        for name in NAV_PAGES[3:]:
             self.stack.addWidget(self._make_placeholder(name))
 
         root_layout.addWidget(sidebar)

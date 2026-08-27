@@ -1,0 +1,118 @@
+"""番茄钟页面冒烟测试（offscreen 平台）。"""
+import os
+
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from core.database import create_db_engine, create_session_factory, init_db
+from core.focus_manager import FocusManager
+from core.task_manager import TaskManager
+from gui.pomodoro import PomodoroView
+
+
+@pytest.fixture(scope="module")
+def qt_app():
+    application = QApplication.instance() or QApplication([])
+    yield application
+
+
+def _make_view(tmp_path) -> tuple[PomodoroView, FocusManager]:
+    engine = create_db_engine(tmp_path / "test.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    focus = FocusManager(factory)
+    tasks = TaskManager(factory)
+    return PomodoroView(focus, tasks), focus
+
+
+def test_view_constructs(qt_app, tmp_path):
+    """构造成功：初始显示 25:00 与开始按钮。"""
+    view, _ = _make_view(tmp_path)
+    assert view._state == "idle"
+    assert view.start_btn.text() == "▶ 开始专注"
+    view.deleteLater()
+
+
+def test_start_pause_resume(qt_app, tmp_path):
+    """开始 -> 暂停 -> 继续 状态流转。"""
+    view, _ = _make_view(tmp_path)
+    view._on_start_pause()
+    assert view._state == "running"
+    assert view.start_btn.text() == "⏸ 暂停"
+
+    view._on_start_pause()
+    assert view._state == "paused"
+    assert view.start_btn.text() == "▶ 继续"
+
+    view._on_start_pause()
+    assert view._state == "running"
+    view.deleteLater()
+
+
+def test_tick_decrements_remaining(qt_app, tmp_path):
+    """每秒 tick 递减剩余时间。"""
+    view, _ = _make_view(tmp_path)
+    view._on_start_pause()
+    before = view._remaining_seconds
+    view._on_tick()
+    assert view._remaining_seconds == before - 1
+    view.deleteLater()
+
+
+def test_tick_to_zero_finishes_session(qt_app, tmp_path):
+    """倒计时结束：写库 + 复位 + 统计刷新。"""
+    view, focus = _make_view(tmp_path)
+    view._on_start_pause()
+    view._remaining_seconds = 1
+    view._on_tick()
+    assert view._state == "idle"
+    assert view._remaining_seconds == view._total_seconds
+    record = focus.history(limit=1)[0]
+    assert record.finished is True
+    view.deleteLater()
+
+
+def test_manual_finish_writes_record(qt_app, tmp_path):
+    """手动完成写库并复位。"""
+    view, focus = _make_view(tmp_path)
+    view._on_start_pause()
+    view._on_finish()
+    assert view._state == "idle"
+    assert focus.history(limit=1)[0].finished is True
+    view.deleteLater()
+
+
+def test_reset(qt_app, tmp_path):
+    """重置回到空闲与初始时长。"""
+    view, _ = _make_view(tmp_path)
+    view._on_start_pause()
+    view._remaining_seconds = 100
+    view._on_reset()
+    assert view._state == "idle"
+    assert view._remaining_seconds == view._total_seconds
+    view.deleteLater()
+
+
+def test_duration_change_in_idle(qt_app, tmp_path):
+    """空闲时切换时长更新倒计时。"""
+    view, _ = _make_view(tmp_path)
+    view.duration_combo.setCurrentIndex(2)  # 90 分钟
+    assert view._total_seconds == 90 * 60
+    assert view._remaining_seconds == 90 * 60
+    view.deleteLater()
+
+
+def test_task_combo_lists_active_tasks(qt_app, tmp_path):
+    """任务下拉显示未完成任务。"""
+    engine = create_db_engine(tmp_path / "t.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    tasks = TaskManager(factory)
+    tasks.create(title="写周报")
+    view = PomodoroView(FocusManager(factory), tasks)
+    view.reload_tasks()
+    titles = [view.task_combo.itemText(i) for i in range(view.task_combo.count())]
+    assert "写周报" in titles
+    view.deleteLater()
