@@ -322,19 +322,18 @@ Lumi 是基于 Python 3.12 + PySide6 + SQLAlchemy 的 Windows 桌面助手，
 
 ## 3. 当前 Phase 的 Session 归属
 
-**当前阶段：Phase 4 MCP 扩展（暂停中，待用户确认后启动）**
+**当前阶段：Phase 5 发布与桌宠（待启动）**
 
 | 任务 | 归属 Session | 依赖 |
 |---|---|---|
-| mcp/server.py（JSON-RPC stdio 服务器） | **MCP Session** | 无（复用 tools/ 工具） |
-| mcp/github_server.py（GitHub 工具） | **MCP Session** | 依赖 server.py 协议 |
-| mcp/knowledge_server.py（知识库工具） | **MCP Session** | 依赖 server.py 协议 |
-| 工具与 tools/base.py 统一抽象 | **Development Session** | 依赖以上 |
-| 接入后的 Bug/回归 | **Debug Session** | 按需 |
+| scripts/build.ps1（PyInstaller 打包） | **Release Session**（主攻） | pyinstaller（需网络安装） |
+| gui/pet.py（猫咪 AI 桌宠 + 动画） | **UI Session**（可并行，零网络依赖） | 无 |
+| 打包版回归（托盘/便签/提醒/桌宠在 exe 可用） | **Debug Session** | 依赖打包产物 |
+| 版本 tag v0.5.0 + 发布文档 | **Release Session** | 依赖全部 |
 
 已完成阶段回顾：Phase 1（MVP）→ 基础开发为主；Phase 2（AI 能力）→ AI Session 主攻
 （llm_client/prompt/intent_parser/聊天页）；Phase 3（Agent）→ Agent Session 主攻
-（ReAct 循环 + 10 工具）。Phase 5 → Release Session（依赖全部）。
+（ReAct 循环 + 10 工具）；Phase 4（MCP）→ MCP Session 主攻（JSON-RPC stdio + GitHub/知识库/文件 15 工具，并行会话实现）。
 通用代码质量 → Development Session。
 
 ## 4. 进度同步机制
