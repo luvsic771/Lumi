@@ -279,6 +279,26 @@ QPushButton#PopupButton:hover {
     font-size: 13px;
 }
 
+/* ============ 设置页 ============ */
+#SettingsGroup {
+    background: #232A3C;
+    border-radius: 10px;
+}
+#SettingsGroupTitle {
+    color: #8B9CF8;
+    font-size: 14px;
+    font-weight: bold;
+}
+QCheckBox#SettingCheck {
+    color: #E8EAF2;
+    spacing: 8px;
+    font-size: 13px;
+}
+#AboutText {
+    color: #9AA1B5;
+    font-size: 13px;
+}
+
 /* 提示气泡 */
 QToolTip {
     background: #262C3D;

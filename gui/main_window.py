@@ -35,6 +35,7 @@ from gui.icons import create_app_icon
 from gui.note_panel import NotePanel
 from gui.pomodoro import PomodoroView
 from gui.reminder_popup import ReminderPopup
+from gui.settings_view import SettingsView
 from gui.task_view import TaskView
 
 # 导航页面顺序（索引与 nav_buttons / stack 对齐）
@@ -198,8 +199,8 @@ class MainWindow(QMainWindow):
         self.pomodoro_view = PomodoroView(self.focus_manager, self.task_manager)
         self.stack.addWidget(self.pomodoro_view)
 
-        for name in NAV_PAGES[3:]:
-            self.stack.addWidget(self._make_placeholder(name))
+        self.settings_view = SettingsView(self.context)
+        self.stack.addWidget(self.settings_view)
 
         root_layout.addWidget(sidebar)
         root_layout.addWidget(content, 1)

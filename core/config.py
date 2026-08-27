@@ -148,3 +148,23 @@ def load_config(path: Path | str | None = None) -> Config:
         reminder=_bind_section(ReminderConfig, merged.get("reminder")),
         ai=_bind_section(AIConfig, merged.get("ai")),
     )
+
+
+def save_config(config: Config, path: Path | str | None = None) -> None:
+    """把配置写回 yaml 文件。
+
+    以现有文件为基础深合并，保留用户手动添加的未知字段；
+    各配置节会被 Config 对象完整覆盖（含默认值）。
+    """
+    from dataclasses import asdict
+
+    cfg_path = Path(path) if path else DEFAULT_CONFIG_PATH
+    raw: dict = {}
+    if cfg_path.exists():
+        raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    merged = _deep_merge(raw, asdict(config))
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg_path.write_text(
+        yaml.safe_dump(merged, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )

@@ -6,6 +6,7 @@ from core.config import (
     DEFAULT_CONFIG_PATH,
     _deep_merge,
     load_config,
+    save_config,
 )
 
 
@@ -49,3 +50,23 @@ def test_database_path_resolved_absolute():
     """相对数据库路径基于项目根目录解析为绝对路径。"""
     config = load_config(DEFAULT_CONFIG_PATH)
     assert config.database.resolved_path.is_absolute()
+
+
+def test_save_config_roundtrip(tmp_path):
+    """save_config 写回后可被 load_config 读回，且保留未知字段。"""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(yaml.safe_dump(
+        {"app": {"name": "Lumi"}, "user_custom": {"note": "保留我"}}
+    ), encoding="utf-8")
+
+    config = load_config(cfg)
+    config.app.always_on_top = True
+    config.reminder.sound_enabled = False
+    save_config(config, cfg)
+
+    loaded = load_config(cfg)
+    assert loaded.app.always_on_top is True
+    assert loaded.reminder.sound_enabled is False
+    # 未知字段保留
+    raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    assert raw["user_custom"]["note"] == "保留我"
