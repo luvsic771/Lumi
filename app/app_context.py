@@ -1,4 +1,4 @@
-"""全局应用上下文：装配配置 / 数据库引擎 / 会话工厂 / LLM 客户端。
+"""全局应用上下文：装配配置 / 数据库引擎 / 会话工厂 / LLM 客户端 / 记忆。
 
 由 app/main.py 创建一次，注入各窗口与服务，避免散落的全局单例。
 """
@@ -10,6 +10,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from ai.llm_client import LLMClient
+from ai.memory import MemoryStore
 from core.config import Config, load_config
 from core.database import create_db_engine, create_session_factory, init_db
 
@@ -22,6 +23,7 @@ class AppContext:
     engine: Engine
     session_factory: sessionmaker[Session]
     llm: LLMClient = field(default=None)  # noqa: RUF008
+    memory: MemoryStore = field(default=None)  # noqa: RUF008
 
     @classmethod
     def create(cls, config: Config | None = None) -> "AppContext":
@@ -35,4 +37,5 @@ class AppContext:
             engine=engine,
             session_factory=factory,
             llm=LLMClient(config.ai),
+            memory=MemoryStore(factory),
         )

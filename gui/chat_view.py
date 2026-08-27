@@ -23,9 +23,10 @@ from PySide6.QtWidgets import (
 )
 
 from ai.agent import Agent
+from ai.context import ChatContext
 from ai.intent_parser import IntentParser
 from ai.llm_client import LLMClient, LLMNotConfiguredError
-from ai.prompt import build_chat_messages
+from ai.memory import MemoryStore
 from core.task_manager import TaskManager
 
 
@@ -92,6 +93,7 @@ class ChatView(QWidget):
         intent_parser: IntentParser,
         task_manager: TaskManager,
         agent: Agent | None = None,
+        memory: MemoryStore | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -99,7 +101,9 @@ class ChatView(QWidget):
         self.intent_parser = intent_parser
         self.task_manager = task_manager
         self.agent = agent
-        self._history: list[dict[str, str]] = []
+        self.memory = memory
+        # 有界对话上下文：Token 预算内滑动窗口，防止历史无限膨胀
+        self._ctx = ChatContext()
         self._worker: QThread | None = None
         self._pending_task_note: str | None = None
         self._build_ui()
@@ -189,7 +193,7 @@ class ChatView(QWidget):
         self.input_edit.clear()
 
         self._append_message("用户", text)
-        self._history.append({"role": "user", "content": text})
+        self._ctx.add_user(text)
 
         # 意图解析 -> 自动建任务
         self._pending_task_note = None
@@ -215,7 +219,13 @@ class ChatView(QWidget):
         if self.agent is not None and self.agent_check.isChecked():
             worker: QThread = AgentWorker(self.agent, text, parent=self)
         else:
-            worker = ChatWorker(self.llm, build_chat_messages(self._history[:-1], text), parent=self)
+            # 长期记忆注入（有界文本块，控制 Token 消耗）
+            memory_block = (
+                self.memory.build_memory_block() if self.memory is not None else None
+            )
+            worker = ChatWorker(
+                self.llm, self._ctx.build(memory_block=memory_block), parent=self
+            )
         if isinstance(worker, AgentWorker):
             worker.result_ready.connect(self._on_reply)
         else:
@@ -228,7 +238,7 @@ class ChatView(QWidget):
         # 任务确认始终追加（即使 AI 回复失败，本地建任务也已成功）
         if self._pending_task_note:
             reply = reply + self._pending_task_note
-        self._history.append({"role": "assistant", "content": reply})
+        self._ctx.add_assistant(reply)
         self._append_message("助手", reply)
 
     def _on_worker_finished(self) -> None:

@@ -209,6 +209,7 @@ class MainWindow(QMainWindow):
             self.intent_parser,
             self.task_manager,
             agent=self.agent,
+            memory=self.context.memory,
         )
         self.stack.addWidget(self.chat_view)  # 0: AI 聊天
 

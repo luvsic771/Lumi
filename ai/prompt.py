@@ -1,6 +1,8 @@
-"""Prompt 模板管理：系统身份 / 意图解析 / 计划生成。
+"""Prompt 模板管理：系统身份 / 意图解析 / 计划生成 / 记忆注入。
 
 所有模板返回消息列表（[{role, content}, ...]），直接供 LLMClient 使用。
+长期记忆文本块由 ai.memory.MemoryStore.build_memory_block() 生成，
+通过 build_chat_messages(memory_block=...) 注入系统提示（有界，控制 Token）。
 """
 from __future__ import annotations
 
@@ -43,10 +45,20 @@ def build_intent_messages(text: str) -> list[dict[str, str]]:
 
 
 def build_chat_messages(
-    history: list[dict[str, str]], text: str
+    history: list[dict[str, str]],
+    text: str,
+    memory_block: str | None = None,
 ) -> list[dict[str, str]]:
-    """构建对话消息（历史 + 新输入）。"""
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    """构建对话消息（历史 + 新输入 + 可选长期记忆注入）。
+
+    :param history: 历史消息（已由上层裁剪或由 ChatContext 生成）
+    :param text: 用户新输入
+    :param memory_block: 长期记忆文本块（非空时追加到系统提示，见 ai.memory）
+    """
+    system = SYSTEM_PROMPT
+    if memory_block:
+        system = f"{system}\n\n{memory_block.strip()}"
+    messages = [{"role": "system", "content": system}]
     messages.extend(history)
     messages.append({"role": "user", "content": text})
     return messages
