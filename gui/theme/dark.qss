@@ -1,0 +1,125 @@
+/* ============ Lumi 暗色主题 ============
+   风格：现代 AI 科技风（参考 Fluent / Notion / Linear）
+   主色：深蓝 #4A6CF7 / 紫 #6C5CE7
+   背景：主窗 #1E2230 / 侧栏 #171B27 / 悬停 #232A3C / 选中 #2A3150
+   文字：主 #E8EAF2 / 次级 #9AA1B5 / 弱 #6B7388
+*/
+
+* {
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    font-size: 13px;
+}
+
+QMainWindow {
+    background: transparent;
+}
+
+/* 外层圆角容器（配合 WA_TranslucentBackground 与阴影） */
+#RootContainer {
+    background: #1E2230;
+    border-radius: 14px;
+}
+
+/* 左侧导航栏 */
+#SideBar {
+    background: #171B27;
+    border-top-left-radius: 14px;
+    border-bottom-left-radius: 14px;
+}
+
+#ContentArea {
+    background: transparent;
+}
+
+#SideLogo {
+    color: #E8EAF2;
+    font-size: 18px;
+    font-weight: bold;
+    padding: 4px 8px;
+}
+
+#VersionLabel {
+    color: #5A6178;
+    font-size: 11px;
+    padding: 4px 8px;
+}
+
+QPushButton#NavButton {
+    background: transparent;
+    color: #9AA1B5;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 14px;
+}
+QPushButton#NavButton:hover {
+    background: #232A3C;
+    color: #E8EAF2;
+}
+QPushButton#NavButton:checked {
+    background: #2A3150;
+    color: #8B9CF8;
+    font-weight: bold;
+}
+
+/* 标题栏 */
+#AppTitle {
+    color: #E8EAF2;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+QPushButton#TitleBarButton,
+QPushButton#PinButton,
+QPushButton#CloseButton {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: #9AA1B5;
+    min-width: 32px;
+    min-height: 26px;
+    font-size: 13px;
+}
+QPushButton#TitleBarButton:hover,
+QPushButton#PinButton:hover {
+    background: #2E3448;
+    color: #E8EAF2;
+}
+QPushButton#PinButton:checked {
+    background: #2A3150;
+    color: #8B9CF8;
+}
+QPushButton#CloseButton:hover {
+    background: #E5484D;
+    color: #FFFFFF;
+}
+
+/* 占位页 */
+#PlaceholderLabel {
+    color: #6B7388;
+    font-size: 15px;
+}
+
+/* 提示气泡 */
+QToolTip {
+    background: #262C3D;
+    color: #E8EAF2;
+    border: 1px solid #3A4260;
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
+/* 通用控件（后续里程碑逐步启用） */
+QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QDateEdit, QTimeEdit {
+    background: #232A3C;
+    border: 1px solid #323A55;
+    border-radius: 8px;
+    padding: 6px 10px;
+    color: #E8EAF2;
+    selection-background-color: #4A6CF7;
+}
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
+QComboBox:focus, QDateEdit:focus, QTimeEdit:focus {
+    border: 1px solid #4A6CF7;
+}

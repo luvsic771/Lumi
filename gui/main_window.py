@@ -1,0 +1,248 @@
+"""Lumi 主窗口。
+
+实现要点：
+- 无边框 + 透明背景 + 圆角容器 + 阴影（Fluent 风格卡片）；
+- 自实现标题栏（拖拽移动 / 最小化 / 置顶 / 关闭）；
+- 左侧导航 + QStackedWidget 内容区（便签/任务/番茄钟/设置占位页）；
+- 系统托盘常驻：关闭按钮隐藏窗口，托盘菜单控制显示与退出；
+- 主题 / 置顶 / 托盘行为由 AppContext.config 驱动。
+"""
+from __future__ import annotations
+
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor, QMouseEvent
+from PySide6.QtWidgets import (
+    QApplication,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QPushButton,
+    QStackedWidget,
+    QSystemTrayIcon,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.app_context import AppContext
+from gui.icons import create_app_icon
+
+# 导航页面顺序（索引与 nav_buttons / stack 对齐）
+NAV_PAGES = ("便签", "任务", "番茄钟", "设置")
+
+
+class TitleBar(QWidget):
+    """自实现标题栏：应用名 + 置顶/最小化/关闭，支持拖拽移动窗口。"""
+
+    def __init__(self, window: QMainWindow, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._window = window
+        self._drag_offset: QPoint | None = None
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 4, 8, 4)
+        layout.setSpacing(4)
+
+        title = QLabel("Lumi 桌面助手")
+        title.setObjectName("AppTitle")
+        layout.addWidget(title)
+        layout.addStretch(1)
+
+        # 窗口置顶（可勾选）
+        self.pin_btn = QPushButton("▲")
+        self.pin_btn.setObjectName("PinButton")
+        self.pin_btn.setToolTip("窗口置顶")
+        self.pin_btn.setCheckable(True)
+        self.pin_btn.toggled.connect(self._toggle_pin)
+        layout.addWidget(self.pin_btn)
+
+        # 最小化
+        min_btn = QPushButton("－")
+        min_btn.setObjectName("TitleBarButton")
+        min_btn.setToolTip("最小化")
+        min_btn.clicked.connect(self._window.showMinimized)
+        layout.addWidget(min_btn)
+
+        # 关闭
+        close_btn = QPushButton("✕")
+        close_btn.setObjectName("CloseButton")
+        close_btn.setToolTip("关闭")
+        close_btn.clicked.connect(self._window.close)
+        layout.addWidget(close_btn)
+
+    def _toggle_pin(self, checked: bool) -> None:
+        """切换窗口置顶（修改窗口标志后需重新 show 才生效）。"""
+        self._window.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, checked)
+        self._window.show()
+
+    # ---- 拖拽移动窗口 ----
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_offset = (
+                event.globalPosition().toPoint()
+                - self._window.frameGeometry().topLeft()
+            )
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self._window.move(event.globalPosition().toPoint() - self._drag_offset)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        self._drag_offset = None
+        super().mouseReleaseEvent(event)
+
+
+class MainWindow(QMainWindow):
+    """Lumi 主窗口。"""
+
+    def __init__(self, context: AppContext) -> None:
+        super().__init__()
+        self.context = context
+        self.tray: QSystemTrayIcon | None = None
+        self._setup_window()
+        self._build_ui()
+        self._setup_tray()
+
+    # ---- 窗口基础属性 ----
+    def _setup_window(self) -> None:
+        flags = Qt.WindowType.FramelessWindowHint
+        if self.context.config.app.always_on_top:
+            flags |= Qt.WindowType.WindowStaysOnTopHint
+        self.setWindowFlags(flags)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setWindowTitle(self.context.config.app.name)
+        self.resize(1080, 680)
+        self.setMinimumSize(920, 600)
+
+    # ---- UI 构建 ----
+    def _build_ui(self) -> None:
+        # 外层圆角容器（透明窗口内唯一可见元素）
+        root = QWidget()
+        root.setObjectName("RootContainer")
+        shadow = QGraphicsDropShadowEffect(root)
+        shadow.setBlurRadius(40)
+        shadow.setOffset(0, 6)
+        shadow.setColor(QColor(0, 0, 0, 160))
+        root.setGraphicsEffect(shadow)
+
+        root_layout = QHBoxLayout(root)
+        root_layout.setContentsMargins(1, 1, 1, 1)
+        root_layout.setSpacing(0)
+
+        # 左侧导航栏
+        sidebar = QWidget()
+        sidebar.setObjectName("SideBar")
+        sidebar.setFixedWidth(180)
+        side_layout = QVBoxLayout(sidebar)
+        side_layout.setContentsMargins(12, 16, 12, 16)
+        side_layout.setSpacing(6)
+
+        logo = QLabel("✦ Lumi")
+        logo.setObjectName("SideLogo")
+        side_layout.addWidget(logo)
+        side_layout.addSpacing(12)
+
+        self.nav_buttons: list[QPushButton] = []
+        for name in NAV_PAGES:
+            btn = QPushButton(name)
+            btn.setObjectName("NavButton")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            side_layout.addWidget(btn)
+            self.nav_buttons.append(btn)
+
+        side_layout.addStretch(1)
+        version_label = QLabel("v0.1.0 MVP")
+        version_label.setObjectName("VersionLabel")
+        side_layout.addWidget(version_label)
+
+        # 右侧内容区：标题栏 + 页面堆栈
+        content = QWidget()
+        content.setObjectName("ContentArea")
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+
+        self.title_bar = TitleBar(self, content)
+        content_layout.addWidget(self.title_bar)
+
+        self.stack = QStackedWidget()
+        content_layout.addWidget(self.stack, 1)
+        for name in NAV_PAGES:
+            self.stack.addWidget(self._make_placeholder(name))
+
+        root_layout.addWidget(sidebar)
+        root_layout.addWidget(content, 1)
+        self.setCentralWidget(root)
+
+        # 导航切换
+        for index, btn in enumerate(self.nav_buttons):
+            btn.clicked.connect(lambda _checked=False, i=index: self.switch_page(i))
+        self.nav_buttons[0].setChecked(True)
+
+    def _make_placeholder(self, name: str) -> QWidget:
+        """生成占位页面（后续里程碑替换为真实页面）。"""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addStretch(1)
+        label = QLabel(f"{name}页面\n（对应里程碑实现中）")
+        label.setObjectName("PlaceholderLabel")
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(label)
+        layout.addStretch(1)
+        return page
+
+    def switch_page(self, index: int) -> None:
+        """切换到指定导航页。"""
+        self.stack.setCurrentIndex(index)
+        for i, btn in enumerate(self.nav_buttons):
+            btn.setChecked(i == index)
+
+    # ---- 系统托盘 ----
+    def _setup_tray(self) -> None:
+        if not self.context.config.app.tray_enabled:
+            return
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray = QSystemTrayIcon(create_app_icon(), self)
+        self.tray.setToolTip(self.context.config.app.name)
+
+        menu = QMenu()
+        show_action = menu.addAction("显示主窗口")
+        show_action.triggered.connect(self.show_normal)
+        menu.addSeparator()
+        quit_action = menu.addAction("退出")
+        quit_action.triggered.connect(QApplication.instance().quit)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._on_tray_activated)
+        self.tray.show()
+
+    def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        """单击托盘图标恢复窗口。"""
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.show_normal()
+
+    def show_normal(self) -> None:
+        """显示并激活主窗口。"""
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def closeEvent(self, event) -> None:  # noqa: ANN001
+        """托盘模式下点击关闭 = 隐藏到托盘，而非退出程序。"""
+        if self.tray is not None and self.tray.isVisible():
+            self.hide()
+            self.tray.showMessage(
+                "Lumi",
+                "已最小化到托盘，单击图标可恢复窗口",
+                QSystemTrayIcon.MessageIcon.Information,
+                2000,
+            )
+            event.ignore()
+        else:
+            event.accept()
