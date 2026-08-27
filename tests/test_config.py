@@ -70,3 +70,20 @@ def test_save_config_roundtrip(tmp_path):
     # 未知字段保留
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     assert raw["user_custom"]["note"] == "保留我"
+
+
+def test_save_config_sections_preserve_other_sections(tmp_path):
+    """save_config 指定 sections 时不覆盖未指定的节（保护 api_key 等）。"""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(yaml.safe_dump(
+        {"ai": {"api_key": "sk-用户真实key", "model": "deepseek-chat"}}
+    ), encoding="utf-8")
+
+    config = load_config(cfg)
+    config.app.always_on_top = True
+    save_config(config, cfg, sections=("app",))
+
+    raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    assert raw["app"]["always_on_top"] is True
+    # ai 节未被覆盖，api_key 保留
+    assert raw["ai"]["api_key"] == "sk-用户真实key"

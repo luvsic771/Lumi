@@ -116,4 +116,5 @@ class SettingsView(QWidget):
     def _save(self) -> None:
         from core.config import save_config
 
-        save_config(self.context.config)
+        # 仅持久化设置相关节，避免覆盖 ai 节（防止清空用户手工填写的 api_key）
+        save_config(self.context.config, sections=("app", "reminder"))

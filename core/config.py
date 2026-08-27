@@ -157,11 +157,17 @@ def load_config(path: Path | str | None = None) -> Config:
     )
 
 
-def save_config(config: Config, path: Path | str | None = None) -> None:
+def save_config(
+    config: Config,
+    path: Path | str | None = None,
+    sections: tuple[str, ...] | None = None,
+) -> None:
     """把配置写回 yaml 文件。
 
-    以现有文件为基础深合并，保留用户手动添加的未知字段；
-    各配置节会被 Config 对象完整覆盖（含默认值）。
+    以现有文件为基础深合并，保留用户手动添加的未知字段。
+
+    :param sections: 仅持久化这些顶层节（如 ("app", "reminder")）；None 表示全量。
+                     传入时不会覆盖未列出的节（例如 ai 节的手工填写的 api_key）。
     """
     from dataclasses import asdict
 
@@ -169,7 +175,16 @@ def save_config(config: Config, path: Path | str | None = None) -> None:
     raw: dict = {}
     if cfg_path.exists():
         raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
-    merged = _deep_merge(raw, asdict(config))
+    if sections is None:
+        update = asdict(config)
+    else:
+        # 仅选中节，避免覆盖未指定节（防止清空用户手工填写的 api_key 等）
+        update = {
+            sec: asdict(getattr(config, sec))
+            for sec in sections
+            if hasattr(config, sec)
+        }
+    merged = _deep_merge(raw, update)
     cfg_path.parent.mkdir(parents=True, exist_ok=True)
     cfg_path.write_text(
         yaml.safe_dump(merged, allow_unicode=True, sort_keys=False),
