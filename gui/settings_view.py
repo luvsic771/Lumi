@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.app_context import AppContext
+from core.version import APP_VERSION
 
 
 class SettingsView(QWidget):
@@ -73,9 +74,9 @@ class SettingsView(QWidget):
         about, about_layout = self._make_group("关于")
 
         for text in (
-            f"应用：{self.context.config.app.name} 桌面助手 v0.1.0 (MVP)",
+            f"应用：{self.context.config.app.name} 桌面助手 v{APP_VERSION}",
             f"数据文件：{self.context.config.database.resolved_path}",
-            "AI 能力将在 Phase 2 接入（DeepSeek API）",
+            "AI 聊天 / Agent / MCP 已接入（DeepSeek API Key 在 config.yaml 配置）",
         ):
             label = QLabel(text)
             label.setObjectName("AboutText")

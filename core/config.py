@@ -18,10 +18,12 @@ from typing import Any
 
 import yaml
 
-# 项目根目录：core/config.py -> Lumi/
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "config.yaml"
-EXAMPLE_CONFIG_PATH = PROJECT_ROOT / "config" / "config.example.yaml"
+from core.paths import PROJECT_ROOT, app_data_dir, resource_dir  # noqa: F401  # 兼容导出 PROJECT_ROOT
+
+# 配置路径：开发模式位于项目根；打包后 config.yaml 落在 %APPDATA%/Lumi（可写），
+# 示例配置随包只读（解包目录），首次运行自动复制生成 config.yaml。
+DEFAULT_CONFIG_PATH = app_data_dir() / "config" / "config.yaml"
+EXAMPLE_CONFIG_PATH = resource_dir() / "config" / "config.example.yaml"
 
 # 内置默认值（与 config/config.example.yaml 保持一致）
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -70,9 +72,12 @@ class DatabaseConfig:
 
     @property
     def resolved_path(self) -> Path:
-        """解析为绝对路径（相对路径基于项目根目录）。"""
+        """解析为绝对路径（相对路径基于应用数据目录）。
+
+        开发模式即项目根目录；打包后为 %APPDATA%/Lumi，保证数据库可写且持久。
+        """
         p = Path(self.path)
-        return p if p.is_absolute() else PROJECT_ROOT / p
+        return p if p.is_absolute() else app_data_dir() / p
 
 
 @dataclass

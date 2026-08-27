@@ -7,3 +7,5 @@
 *.txt text eol=lf
 *.qss text eol=lf
 *.json text eol=lf
+*.spec text eol=lf
+*.ps1 text eol=lf

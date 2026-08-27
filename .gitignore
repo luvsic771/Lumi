@@ -5,7 +5,7 @@ __pycache__/
 .eggs/
 build/
 dist/
-*.spec
+# PyInstaller spec 文件提交仓库（可复现构建），不再整体忽略 *.spec
 
 # Virtual environment
 .venv/
