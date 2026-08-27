@@ -5,7 +5,7 @@
 
 ## 当前阶段
 
-**Phase 3 Agent —— 开发完成（轻量 ReAct 实现），待 API Key 实测**
+**Phase 4 MCP —— ✅ 已完成（15 工具 + GitHub token 鉴权 + 232 测试，tag v0.4.0）。下一阶段：Phase 5 发布**
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
@@ -13,18 +13,18 @@
 | Phase 1 | MVP（便签/任务/提醒/番茄钟/设置） | ✅ 完成（tag v0.1.0） |
 | Phase 2 | AI：DeepSeek 聊天 + 自然语言建任务 | ✅ 完成（tag v0.2.0） |
 | Phase 3 | Agent：ReAct 循环 + 任务/日历/文件工具 | ✅ 开发完成（tag v0.3.0，待实测） |
-| Phase 4 | MCP：JSON-RPC stdio 服务器 + 记忆（骨架✅，GitHub/知识库⏳） | 进行中（约 60%） |
+| Phase 4 | MCP：JSON-RPC stdio 服务器 + GitHub/知识库/文件工具（15 工具） | ✅ 完成（tag v0.4.0，待实测） |
 | Phase 5 | 桌宠/动画/PyInstaller 打包 | 未开始 |
 
 ## 版本与分支
 
-- 当前 tag：`v0.3.0`（Phase 3 Agent 能力；v0.4.0 待 Phase 4 完全后打）
+- 当前 tag：`v0.4.0`（Phase 4 MCP 能力）
 - main 分支：commit 见 `git log --oneline`
 - 进行中分支：无
 
 ## 测试基线
 
-- `pytest tests/`：**207 passed**
+- `pytest tests/`：**232 passed**
 - 运行：`.\.venv\Scripts\python.exe -m pytest tests/`
 - 注意：测试必须隔离写盘路径（monkeypatch `core.config.DEFAULT_CONFIG_PATH`），
   禁止污染真实 `config/config.yaml`
@@ -69,25 +69,28 @@
 
 ## Phase 4 完成情况
 
-**已建（其他会话已完成并提交）**：
-- ✅ mcp/protocol.py（JSON-RPC 协议层）+ mcp/server.py（McpServer，stdio 服务器）
-- ✅ 默认工具注册 build_default_registry（任务4/日历2/文件4，复用 tools/）
-- ✅ AI 记忆模块 ai/memory.py + 上下文 ai/context.py（接线 + 测试）
-- ✅ 测试 test_mcp_protocol.py / test_mcp_stdio.py / test_memory.py / test_context.py（合计 +59 用例）
+**已全部完成（并行会话实现并提交）**：
+- ✅ mcp/protocol.py（JSON-RPC 2.0 协议层）+ mcp/server.py（McpServer，stdio 服务器）
+- ✅ mcp/github_server.py：3 工具（repo_info/list_commits/summarize_commits），urllib 直连 + GITHUB_TOKEN 可选鉴权 + 可注入 fetch（mock 测试）
+- ✅ mcp/knowledge_server.py：2 工具（search_notes 搜便签 / query_memory 查记忆，复用 NoteManager/MemoryStore）
+- ✅ mcp/file_server.py：文件工具壳层（复用 tools/file_tool.py，沙箱 ~/LumiFiles）
+- ✅ build_default_registry 注册 15 工具：任务4 + 日历2 + 文件4 + GitHub3 + 知识库2
+- ✅ AI 记忆 ai/memory.py + 上下文 ai/context.py
+- ✅ 测试：test_mcp_protocol/test_mcp_stdio/test_mcp_github/test_mcp_knowledge/test_memory/test_context
+- ✅ 全量 pytest **232 passed**，tag v0.4.0
 
-**待开发（Phase 4 剩余）**：
-- ⏳ mcp/github_server.py：GitHub 工具（查看仓库/分析代码/总结 commit，urllib+可选 token）
-- ⏳ mcp/knowledge_server.py：知识库工具（查询笔记/搜索资料，本地 Note/Memory）
-- ⏳ 规范三子文件结构（file_server.py / github_server.py / knowledge_server.py）并注册
-- ⏳ 打 v0.4.0 tag + 更新本状态文档
+## Phase 5 任务队列
 
-## Phase 4 任务队列（剩余）
+1. `[Release Session]` scripts/build.ps1：PyInstaller 打包（--noconsole，图标，资源）
+2. `[Release Session]` 打包产物裁剪/多版本验证/发布文档
+3. `[UI Session]`（可选）猫咪 AI 桌宠 + 动画过渡
+4. `[Debug Session]` 打包版回归（托盘/便签/提醒在 exe 可用）
 
-1. `[MCP Session]` mcp/github_server.py（GitHub 工具，build 加入 registry）
-2. `[MCP Session]` mcp/knowledge_server.py（知识库工具，搜便签/查记忆）
-3. `[MCP Session]` mcp/file_server.py（文件工具壳层，复用 tools/file_tool.py）
-4. `[Development]` 工具与 tools/base.py 统一 + 新增测试 + 全量回归
-5. `[Main]` 打 v0.4.0 tag + 更新状态文档
+## 已知提醒（多会话并行）
+
+- **Phase 1-4 全部由多会话协作完成**，每个会话在独立分支开发，Main 验收后合并/提交。
+- 工作树可能有未提交片段：提交时务必与并行会话协调，避免互相覆盖（先 `git status` 核查）。
+- 测试隔离要求不变（monkeypatch `DEFAULT_CONFIG_PATH`）。
 
 ## 完成汇报模板（子 Session 使用）
 
