@@ -1,14 +1,15 @@
-"""全局应用上下文：装配配置 / 数据库引擎 / 会话工厂。
+"""全局应用上下文：装配配置 / 数据库引擎 / 会话工厂 / LLM 客户端。
 
 由 app/main.py 创建一次，注入各窗口与服务，避免散落的全局单例。
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from ai.llm_client import LLMClient
 from core.config import Config, load_config
 from core.database import create_db_engine, create_session_factory, init_db
 
@@ -20,6 +21,7 @@ class AppContext:
     config: Config
     engine: Engine
     session_factory: sessionmaker[Session]
+    llm: LLMClient = field(default=None)  # noqa: RUF008
 
     @classmethod
     def create(cls, config: Config | None = None) -> "AppContext":
@@ -28,4 +30,9 @@ class AppContext:
         engine = create_db_engine(config.database.resolved_path)
         init_db(engine)
         factory = create_session_factory(engine)
-        return cls(config=config, engine=engine, session_factory=factory)
+        return cls(
+            config=config,
+            engine=engine,
+            session_factory=factory,
+            llm=LLMClient(config.ai),
+        )

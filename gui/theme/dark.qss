@@ -299,6 +299,54 @@ QCheckBox#SettingCheck {
     font-size: 13px;
 }
 
+/* ============ AI 聊天页 ============ */
+#ChatStatus {
+    color: #6B7388;
+    font-size: 12px;
+}
+#ChatList {
+    background: transparent;
+    border: none;
+    outline: none;
+}
+#ChatList::item {
+    background: transparent;
+    border: none;
+    padding: 4px 0;
+}
+#UserBubble {
+    background: #3D5CE0;
+    color: #FFFFFF;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 13px;
+}
+#AssistantBubble {
+    background: #232A3C;
+    color: #E8EAF2;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 13px;
+}
+#SystemBubble {
+    background: #2A3150;
+    color: #F5A623;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 12px;
+}
+#ChatInput {
+    background: #232A3C;
+    border: 1px solid #323A55;
+    border-radius: 10px;
+    padding: 8px 12px;
+    color: #E8EAF2;
+    font-size: 13px;
+}
+#ChatInput:focus {
+    border: 1px solid #4A6CF7;
+}
+
 /* 提示气泡 */
 QToolTip {
     background: #262C3D;

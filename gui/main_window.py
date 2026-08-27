@@ -25,12 +25,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ai.intent_parser import IntentParser
 from app.app_context import AppContext
 from core.focus_manager import FocusManager
 from core.note_manager import NoteManager
 from core.reminder import ReminderService
 from core.scheduler import ReminderScheduler
 from core.task_manager import TaskManager
+from gui.chat_view import ChatView
 from gui.icons import create_app_icon
 from gui.note_panel import NotePanel
 from gui.pomodoro import PomodoroView
@@ -39,7 +41,7 @@ from gui.settings_view import SettingsView
 from gui.task_view import TaskView
 
 # 导航页面顺序（索引与 nav_buttons / stack 对齐）
-NAV_PAGES = ("便签", "任务", "番茄钟", "设置")
+NAV_PAGES = ("AI 聊天", "便签", "任务", "番茄钟", "设置")
 
 
 class TitleBar(QWidget):
@@ -186,21 +188,29 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         content_layout.addWidget(self.stack, 1)
 
-        # 便签页 / 任务页 / 番茄钟页（真实实现），设置页占位
+        # 先创建全部服务管理器
         self.note_manager = NoteManager(self.context.session_factory)
-        self.note_panel = NotePanel(self.note_manager)
-        self.stack.addWidget(self.note_panel)
-
         self.task_manager = TaskManager(self.context.session_factory)
-        self.task_view = TaskView(self.task_manager)
-        self.stack.addWidget(self.task_view)
-
         self.focus_manager = FocusManager(self.context.session_factory)
+
+        # 页面按 NAV_PAGES 顺序入栈
+        self.intent_parser = IntentParser(self.context.llm)
+        self.chat_view = ChatView(
+            self.context.llm, self.intent_parser, self.task_manager
+        )
+        self.stack.addWidget(self.chat_view)  # 0: AI 聊天
+
+        self.note_panel = NotePanel(self.note_manager)
+        self.stack.addWidget(self.note_panel)  # 1: 便签
+
+        self.task_view = TaskView(self.task_manager)
+        self.stack.addWidget(self.task_view)  # 2: 任务
+
         self.pomodoro_view = PomodoroView(self.focus_manager, self.task_manager)
-        self.stack.addWidget(self.pomodoro_view)
+        self.stack.addWidget(self.pomodoro_view)  # 3: 番茄钟
 
         self.settings_view = SettingsView(self.context)
-        self.stack.addWidget(self.settings_view)
+        self.stack.addWidget(self.settings_view)  # 4: 设置
 
         root_layout.addWidget(sidebar)
         root_layout.addWidget(content, 1)
@@ -249,7 +259,7 @@ class MainWindow(QMainWindow):
     def _on_reminder_open_task(self, task_id: int) -> None:
         """提醒弹窗「打开任务」：切换到任务页并聚焦该任务。"""
         self.show_normal()
-        self.switch_page(1)  # 任务页索引
+        self.switch_page(2)  # 任务页索引
         self.task_view.reload()
         # 高亮对应任务行
         for i in range(self.task_view.list_widget.count()):

@@ -36,8 +36,8 @@ def test_window_constructs(qt_app, tmp_path):
     window = _make_window(tmp_path)
     assert window.windowTitle() == "Lumi"
     assert window.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-    assert len(window.nav_buttons) == len(NAV_PAGES) == 4
-    assert window.stack.count() == 4
+    assert len(window.nav_buttons) == len(NAV_PAGES) == 5
+    assert window.stack.count() == 5
     window.close()
 
 
