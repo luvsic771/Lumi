@@ -67,6 +67,13 @@ tests/    pytest 测试（100 例）
 docs/     架构文档
 ```
 
+## 发布（Phase 5）
+
+- 打包：`.\scripts\build.ps1`（onedir 目录版，`-OneFile` 追加单文件版）
+- 产物：`dist/Lumi/`（或 `dist/Lumi.exe`）；构建配置 `lumi.spec` / `lumi_onefile.spec`
+- 用户数据：`%APPDATA%\Lumi\`（config.yaml + SQLite，首次运行自动生成）
+- 详见 `docs/RELEASE.md`
+
 ## 架构要点
 
 - SQLAlchemy 2.x + SQLite（WAL 模式，每线程独立会话）
