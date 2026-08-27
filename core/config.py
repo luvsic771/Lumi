@@ -1,0 +1,150 @@
+"""配置管理：加载 config.yaml 并绑定为类型化配置对象。
+
+优先级：代码内置默认值 < config/config.yaml < 环境变量（预留）。
+config.yaml 不存在时自动从 config.example.yaml 复制生成，保证首次运行可用。
+
+设计要点：
+- load_config() 为纯函数（可传入路径），便于单元测试；
+- 未知配置键被忽略（白名单绑定），避免拼写错误导致崩溃；
+- 数据库路径支持相对项目根目录解析。
+"""
+from __future__ import annotations
+
+import copy
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+# 项目根目录：core/config.py -> Lumi/
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "config.yaml"
+EXAMPLE_CONFIG_PATH = PROJECT_ROOT / "config" / "config.example.yaml"
+
+# 内置默认值（与 config/config.example.yaml 保持一致）
+DEFAULT_CONFIG: dict[str, Any] = {
+    "app": {
+        "name": "Lumi",
+        "language": "zh-CN",
+        "theme": "dark",
+        "always_on_top": False,
+        "tray_enabled": True,
+    },
+    "database": {
+        "path": "database/assistant.db",
+    },
+    "reminder": {
+        "scan_interval_seconds": 15,
+        "sound_enabled": True,
+        "default_offset_minutes": 0,
+    },
+    "ai": {
+        "provider": "deepseek",
+        "base_url": "https://api.deepseek.com",
+        "api_key": "",
+        "model": "deepseek-chat",
+    },
+}
+
+
+@dataclass
+class AppConfig:
+    """应用级配置。"""
+
+    name: str = "Lumi"
+    language: str = "zh-CN"
+    theme: str = "dark"
+    always_on_top: bool = False
+    tray_enabled: bool = True
+
+
+@dataclass
+class DatabaseConfig:
+    """数据库配置。"""
+
+    path: str = "database/assistant.db"
+
+    @property
+    def resolved_path(self) -> Path:
+        """解析为绝对路径（相对路径基于项目根目录）。"""
+        p = Path(self.path)
+        return p if p.is_absolute() else PROJECT_ROOT / p
+
+
+@dataclass
+class ReminderConfig:
+    """提醒系统配置。"""
+
+    scan_interval_seconds: int = 15
+    sound_enabled: bool = True
+    default_offset_minutes: int = 0
+
+
+@dataclass
+class AIConfig:
+    """AI 接口配置（Phase 2 启用）。"""
+
+    provider: str = "deepseek"
+    base_url: str = "https://api.deepseek.com"
+    api_key: str = ""
+    model: str = "deepseek-chat"
+
+
+@dataclass
+class Config:
+    """全局配置根对象。"""
+
+    app: AppConfig = field(default_factory=AppConfig)
+    database: DatabaseConfig = field(default_factory=DatabaseConfig)
+    reminder: ReminderConfig = field(default_factory=ReminderConfig)
+    ai: AIConfig = field(default_factory=AIConfig)
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    """递归合并字典：override 中的值覆盖 base（不修改原对象）。"""
+    result = copy.deepcopy(base)
+    for key, value in override.items():
+        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+            result[key] = _deep_merge(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
+def _bind_section(cls: type, data: dict | None) -> Any:
+    """按 dataclass 字段白名单绑定配置节，忽略未知键。"""
+    if not data:
+        return cls()
+    known = {
+        f.name: data[f.name]
+        for f in cls.__dataclass_fields__.values()
+        if f.name in data
+    }
+    return cls(**known)
+
+
+def load_config(path: Path | str | None = None) -> Config:
+    """加载配置。
+
+    :param path: 配置文件路径；缺省使用 config/config.yaml。
+                 文件不存在时自动从 example 复制生成。
+    :return: 类型化 Config 对象。
+    """
+    cfg_path = Path(path) if path else DEFAULT_CONFIG_PATH
+    if not cfg_path.exists():
+        cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        if EXAMPLE_CONFIG_PATH.exists():
+            shutil.copy(EXAMPLE_CONFIG_PATH, cfg_path)
+        raw: dict = {}
+    else:
+        raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+
+    merged = _deep_merge(DEFAULT_CONFIG, raw)
+    return Config(
+        app=_bind_section(AppConfig, merged.get("app")),
+        database=_bind_section(DatabaseConfig, merged.get("database")),
+        reminder=_bind_section(ReminderConfig, merged.get("reminder")),
+        ai=_bind_section(AIConfig, merged.get("ai")),
+    )

@@ -1,0 +1,25 @@
+# Lumi 配置模板
+# 复制本文件为 config.yaml 后按需修改；config.yaml 已被 .gitignore 忽略，不会入库。
+# 未填写的字段自动使用内置默认值。
+
+app:
+  name: Lumi                # 应用显示名称
+  language: zh-CN           # 界面语言
+  theme: dark               # 主题: dark / light
+  always_on_top: false      # 窗口默认置顶
+  tray_enabled: true        # 启用系统托盘常驻
+
+database:
+  path: database/assistant.db   # SQLite 文件路径（相对项目根目录）
+
+reminder:
+  scan_interval_seconds: 15     # 提醒扫描间隔（秒）
+  sound_enabled: true           # 提醒时播放提示音
+  default_offset_minutes: 0     # 无提醒时间时的默认提前量（分钟）
+
+# ---- Phase 2 预留：AI 配置 ----
+ai:
+  provider: deepseek            # deepseek / openai
+  base_url: https://api.deepseek.com
+  api_key: ""                   # 填入你的 API Key
+  model: deepseek-chat

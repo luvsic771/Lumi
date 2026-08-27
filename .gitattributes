@@ -1,0 +1,9 @@
+# 统一行尾：文本文件入库使用 LF，检出按平台转换
+* text=auto
+*.py text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.qss text eol=lf
+*.json text eol=lf
