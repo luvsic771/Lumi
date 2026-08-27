@@ -189,6 +189,57 @@ QSizeGrip {
     height: 12px;
 }
 
+/* ============ 任务页 ============ */
+QComboBox#FilterCombo {
+    min-width: 90px;
+}
+#SearchEdit {
+    min-width: 160px;
+}
+
+#TaskList {
+    background: transparent;
+    border: none;
+    outline: none;
+}
+#TaskList::item {
+    background: transparent;
+    border: none;
+    margin: 0;
+    padding: 0;
+}
+
+#TaskItem {
+    background: #232A3C;
+    border-radius: 10px;
+    border: 1px solid transparent;
+}
+#TaskItem:hover {
+    background: #262E46;
+    border: 1px solid #323A55;
+}
+#TaskTitle {
+    color: #E8EAF2;
+    font-size: 14px;
+}
+#TaskMeta {
+    color: #8A92A8;
+    font-size: 12px;
+}
+QPushButton#TaskActionButton {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: #6B7388;
+    min-width: 26px;
+    min-height: 24px;
+    font-size: 12px;
+}
+QPushButton#TaskActionButton:hover {
+    background: #2E3448;
+    color: #E8EAF2;
+}
+
 /* 提示气泡 */
 QToolTip {
     background: #262C3D;
