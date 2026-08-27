@@ -53,6 +53,23 @@ class NoteManager:
             )
             return list(notes)
 
+    def search(self, keyword: str, limit: int = 50) -> list[Note]:
+        """按关键词模糊搜索便签（LIKE 匹配标题或内容），置顶优先、更新时间倒序。
+
+        供知识库工具（mcp/knowledge_server.py 的 SearchNotesTool）复用。
+        """
+        with self._session() as session:
+            like = f"%{keyword.strip()}%"
+            notes = (
+                session.query(Note)
+                .filter(Note.deleted_at.is_(None))
+                .filter(Note.title.like(like) | Note.content.like(like))
+                .order_by(Note.pinned.desc(), Note.updated_at.desc())
+                .limit(max(1, limit))
+                .all()
+            )
+            return list(notes)
+
     def update(self, note_id: int, **fields) -> Note:
         """按白名单更新字段并返回更新后的对象。"""
         with self._session() as session:

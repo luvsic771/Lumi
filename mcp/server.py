@@ -188,17 +188,25 @@ class McpServer:
 def build_default_registry(
     db_path: Path | None = None,
     files_root: Path | None = None,
+    github_fetch: Any | None = None,
+    github_token: str | None = None,
 ) -> ToolRegistry:
-    """装配默认工具注册表：任务 4 + 日历 2 + 文件 4（沙箱限 files_root）。
+    """装配默认工具注册表（15 工具）：任务 4 + 日历 2 + 文件 4 + GitHub 3 + 知识库 2。
 
-    db_path 缺省时从 config.yaml 解析（load_config 的 DEFAULT_CONFIG_PATH
-    可在测试中 monkeypatch 以隔离写盘路径）。
+    - db_path 缺省时从 config.yaml 解析（load_config 的 DEFAULT_CONFIG_PATH
+      可在测试中 monkeypatch 以隔离写盘路径）；
+    - files_root 缺省 ~/LumiFiles（文件沙箱）；
+    - github_fetch / github_token 可注入（测试 mock 网络 / 指定 token）。
     """
+    from ai.memory import MemoryStore
     from core.config import load_config
     from core.database import create_db_engine, create_session_factory, init_db
+    from core.note_manager import NoteManager
     from core.task_manager import TaskManager
+    from mcp.file_server import build_file_server_tools
+    from mcp.github_server import build_github_tools
+    from mcp.knowledge_server import build_knowledge_tools
     from tools.calendar_tool import build_calendar_tools
-    from tools.file_tool import build_file_tools
     from tools.task_tool import build_task_tools
 
     if db_path is None:
@@ -211,8 +219,14 @@ def build_default_registry(
     registry = ToolRegistry()
     registry.register_all(build_task_tools(task_manager))
     registry.register_all(build_calendar_tools(task_manager))
-    # 文件工具沙箱：默认 ~/LumiFiles（与 GUI 主窗口一致）
-    registry.register_all(build_file_tools(files_root or (Path.home() / "LumiFiles")))
+    # 文件工具（壳层复用 tools/file_tool.py，沙箱默认 ~/LumiFiles）
+    registry.register_all(build_file_server_tools(files_root))
+    # GitHub 工具（urllib 直连，可注入 fetch 便于测试）
+    registry.register_all(build_github_tools(fetch=github_fetch, token=github_token))
+    # 知识库工具（便签搜索 + 记忆查询）
+    registry.register_all(build_knowledge_tools(
+        NoteManager(factory), MemoryStore(factory)
+    ))
     return registry
 
 
