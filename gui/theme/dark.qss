@@ -101,6 +101,94 @@ QPushButton#CloseButton:hover {
     font-size: 15px;
 }
 
+/* ============ 便签页 ============ */
+#PageTitle {
+    color: #E8EAF2;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+#PageHint {
+    color: #6B7388;
+    font-size: 12px;
+}
+
+QPushButton#PrimaryButton {
+    background: #4A6CF7;
+    color: #FFFFFF;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+}
+QPushButton#PrimaryButton:hover {
+    background: #5B7BF8;
+}
+QPushButton#PrimaryButton:pressed {
+    background: #3D5CE0;
+}
+
+#NoteList {
+    background: transparent;
+    border: none;
+    outline: none;
+}
+#NoteList::item {
+    background: #232A3C;
+    color: #E8EAF2;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin: 3px 0;
+}
+#NoteList::item:hover {
+    background: #2A3150;
+}
+#NoteList::item:selected {
+    background: #2E3660;
+    color: #FFFFFF;
+}
+
+/* ============ 悬浮便签窗口 ============ */
+#StickyWindow {
+    background: #232A3C;
+    border-radius: 12px;
+}
+#StickyTitleEdit {
+    background: transparent;
+    border: none;
+    color: #E8EAF2;
+    font-size: 14px;
+    font-weight: bold;
+    padding: 2px;
+}
+#StickyTextEdit {
+    background: transparent;
+    border: none;
+    color: #E8EAF2;
+    font-size: 13px;
+}
+QPushButton#StickyToolButton {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: #9AA1B5;
+    min-width: 28px;
+    min-height: 24px;
+    font-size: 13px;
+}
+QPushButton#StickyToolButton:hover {
+    background: #2E3448;
+    color: #E8EAF2;
+}
+#StickyMeta {
+    color: #6B7388;
+    font-size: 11px;
+}
+QSizeGrip {
+    width: 12px;
+    height: 12px;
+}
+
 /* 提示气泡 */
 QToolTip {
     background: #262C3D;

@@ -26,7 +26,9 @@ from PySide6.QtWidgets import (
 )
 
 from app.app_context import AppContext
+from core.note_manager import NoteManager
 from gui.icons import create_app_icon
+from gui.note_panel import NotePanel
 
 # 导航页面顺序（索引与 nav_buttons / stack 对齐）
 NAV_PAGES = ("便签", "任务", "番茄钟", "设置")
@@ -173,7 +175,12 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         content_layout.addWidget(self.stack, 1)
-        for name in NAV_PAGES:
+
+        # 便签页（真实实现），其余页面占位
+        self.note_manager = NoteManager(self.context.session_factory)
+        self.note_panel = NotePanel(self.note_manager)
+        self.stack.addWidget(self.note_panel)
+        for name in NAV_PAGES[1:]:
             self.stack.addWidget(self._make_placeholder(name))
 
         root_layout.addWidget(sidebar)
