@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Iterable
 
+from PySide6.QtCore import QObject, Signal
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.models import Task, TaskStatus, _today_str
@@ -54,10 +55,13 @@ def clone_task_for_today(factory: sessionmaker[Session], task_id: int) -> Task:
         return new_task
 
 
-class TaskManager:
+class TaskManager(QObject):
     """任务数据访问服务。"""
 
+    task_changed = Signal()  # 任务数据变更（创建/更新/状态/删除/顺延），供界面联动刷新
+
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        super().__init__()
         self._factory = session_factory
 
     # ---- 创建与读取 ----
@@ -95,7 +99,8 @@ class TaskManager:
             )
             session.add(task)
             session.flush()
-            return task
+        self.task_changed.emit()  # 提交完成后发出，刷新可读到新数据
+        return task
 
     def get(self, task_id: int) -> Task | None:
         """按 id 获取任务。"""
@@ -206,7 +211,8 @@ class TaskManager:
                 if key in _UPDATABLE_FIELDS:
                     setattr(task, key, value)
             session.flush()
-            return task
+        self.task_changed.emit()  # 提交完成后发出
+        return task
 
     def set_status(self, task_id: int, status: TaskStatus) -> Task:
         """设置任务状态（完成时自动记录 completed_at）。"""
@@ -217,7 +223,8 @@ class TaskManager:
             task.status = status
             task.completed_at = datetime.now() if status == TaskStatus.COMPLETED else None
             session.flush()
-            return task
+        self.task_changed.emit()  # 提交完成后发出
+        return task
 
     def complete(self, task_id: int) -> Task:
         """标记完成。"""
@@ -232,14 +239,20 @@ class TaskManager:
 
         供手动/Agent 顺延；与 DayManager.carry_forward 行为一致。
         """
-        return clone_task_for_today(self._factory, task_id)
+        new_task = clone_task_for_today(self._factory, task_id)
+        self.task_changed.emit()
+        return new_task
 
     def delete(self, task_id: int) -> None:
         """物理删除任务。"""
+        deleted = False
         with self._session() as session:
             task = session.get(Task, task_id)
             if task is not None:
                 session.delete(task)
+                deleted = True
+        if deleted:
+            self.task_changed.emit()  # 提交完成后发出
 
     def _session(self):
         """内部会话上下文（提交/回滚/关闭）。"""

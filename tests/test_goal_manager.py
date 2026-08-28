@@ -129,3 +129,22 @@ def test_persist_across_manager_instances(tmp_path):
     assert len(fetched) == 1
     assert fetched[0].name == "重启后仍在"
     engine.dispose()
+
+
+def test_goal_changed_signal_on_mutations(tmp_path):
+    """目标写操作触发 goal_changed 信号（供规划/今日页联动刷新）。"""
+    engine = create_db_engine(tmp_path / "g.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    manager = GoalManager(factory)
+
+    fired = []
+    manager.goal_changed.connect(lambda: fired.append(True))
+    goal = manager.create(name="目标A")
+    assert len(fired) == 1
+    manager.set_progress(goal.id, 50)
+    manager.set_status(goal.id, "进行中")
+    assert len(fired) == 3
+    manager.delete(goal.id)
+    assert len(fired) == 4
+    engine.dispose()

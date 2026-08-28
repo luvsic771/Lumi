@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from PySide6.QtCore import QObject, Signal
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.models import (
@@ -24,10 +25,13 @@ _UPDATABLE_FIELDS = frozenset(
 )
 
 
-class GoalManager:
+class GoalManager(QObject):
     """目标数据访问服务。"""
 
+    goal_changed = Signal()  # 目标数据变更（创建/更新/进度/状态/删除），供界面联动刷新
+
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        super().__init__()
         self._factory = session_factory
 
     # ---- 创建与读取 ----
@@ -56,7 +60,8 @@ class GoalManager:
             )
             session.add(goal)
             session.flush()
-            return goal
+        self.goal_changed.emit()  # 提交完成后发出，刷新可见
+        return goal
 
     def get(self, goal_id: int) -> Goal | None:
         """按 id 获取目标。"""
@@ -100,7 +105,8 @@ class GoalManager:
                     setattr(goal, key, value)
             goal.updated_at = datetime.now()
             session.flush()
-            return goal
+        self.goal_changed.emit()  # 提交完成后发出
+        return goal
 
     def set_progress(self, goal_id: int, progress: int) -> Goal:
         """设置进度（0-100 钳制）；100 自动置状态「已完成」。"""
@@ -113,7 +119,8 @@ class GoalManager:
                 goal.status = "已完成"
             goal.updated_at = datetime.now()
             session.flush()
-            return goal
+        self.goal_changed.emit()  # 提交完成后发出
+        return goal
 
     def set_status(self, goal_id: int, status: str) -> Goal:
         """设置状态（校验合法值）。"""
@@ -126,14 +133,19 @@ class GoalManager:
             goal.status = status
             goal.updated_at = datetime.now()
             session.flush()
-            return goal
+        self.goal_changed.emit()  # 提交完成后发出
+        return goal
 
     def delete(self, goal_id: int) -> None:
         """物理删除目标。"""
+        deleted = False
         with self._session() as session:
             goal = session.get(Goal, goal_id)
             if goal is not None:
                 session.delete(goal)
+                deleted = True
+        if deleted:
+            self.goal_changed.emit()  # 提交完成后发出
 
     # ---- 层级 ----
     def children(self, goal_id: int) -> list[Goal]:

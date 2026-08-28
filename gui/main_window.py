@@ -285,6 +285,10 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(content, 1)
         self.setCentralWidget(root)
 
+        # 数据连通：任务/目标变更统一广播刷新（覆盖 AI 聊天、任务页、今日页、Agent 全部写路径）
+        self.task_manager.task_changed.connect(self._refresh_v2_views)
+        self.goal_manager.goal_changed.connect(self._refresh_v2_views)
+
         # 导航切换
         for index, btn in enumerate(self.nav_buttons):
             btn.clicked.connect(lambda _checked=False, i=index: self.switch_page(i))
@@ -333,6 +337,10 @@ class MainWindow(QMainWindow):
 
     def _refresh_after_day_change(self) -> None:
         """跨天后刷新今日/任务/规划页面（归档昨天的数据、进入新的一天）。"""
+        self._refresh_v2_views()
+
+    def _refresh_v2_views(self) -> None:
+        """数据变更（AI 建任务/目标变更/跨天等）后刷新今日/任务/规划页，保证数据连通。"""
         self.today_view.reload()
         self.task_view.reload()
         self.goal_view.reload()

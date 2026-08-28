@@ -231,3 +231,17 @@ def test_update_fields_v2(managers):
     assert fetched.date == "2026-06-06"
     assert fetched.tags == "新标签"
     assert fetched.goal_id == goal.id
+
+
+def test_task_changed_signal_on_mutations(manager):
+    """任务写操作触发 task_changed 信号（供今日/任务页联动刷新）。"""
+    fired = []
+    manager.task_changed.connect(lambda: fired.append(True))
+    task = manager.create(title="信号A")
+    assert len(fired) == 1
+    manager.update(task.id, title="信号B")
+    manager.complete(task.id)
+    manager.reopen(task.id)
+    assert len(fired) == 4
+    manager.delete(task.id)
+    assert len(fired) == 5

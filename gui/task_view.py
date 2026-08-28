@@ -151,6 +151,13 @@ class TaskView(QWidget):
         header.addWidget(title)
         header.addStretch(1)
 
+        self.refresh_btn = QPushButton("↻ 刷新")
+        self.refresh_btn.setObjectName("PopupButton")
+        self.refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.refresh_btn.setToolTip("手动刷新任务列表（AI 等外部创建的任务会自动刷新）")
+        self.refresh_btn.clicked.connect(self.reload)
+        header.addWidget(self.refresh_btn)
+
         self.new_btn = QPushButton("＋ 新建任务")
         self.new_btn.setObjectName("PrimaryButton")
         self.new_btn.setCursor(Qt.CursorShape.PointingHandCursor)

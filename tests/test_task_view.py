@@ -179,3 +179,15 @@ def test_tag_filter(qt_app):
     assert row.title_label.text() == "学习Redis"
     view.deleteLater()
 
+
+def test_refresh_button_exists(qt_app):
+    """任务页提供手动刷新按钮（AI 等外部创建任务后的兜底刷新入口）。"""
+    view = TaskView(FakeTagManager([]))
+    assert hasattr(view, "refresh_btn")
+    assert view.refresh_btn.text() == "↻ 刷新"
+    calls = []
+    view.reload = lambda: calls.append(True)
+    view.refresh_btn.click()
+    assert calls == [True]
+    view.deleteLater()
+
