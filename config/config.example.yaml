@@ -9,6 +9,8 @@ app:
   always_on_top: false      # 窗口默认置顶
   tray_enabled: true        # 启用系统托盘常驻
   show_pet: true            # 显示猫咪 AI 桌宠
+  font_family: lumi         # 字体: lumi(思源黑体+Inter) / system(系统默认)
+  font_scale: 1.0           # 字体大小缩放: 0.8-1.3 (80%-130%)
   last_active_date: ""      # 内部：上次活跃日期（V2 跨天归档用，勿手改）
 
 database:

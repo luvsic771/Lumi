@@ -1,6 +1,7 @@
 """Lumi 程序入口。
 
-装配流程：加载配置 -> 初始化数据库上下文 -> 创建 QApplication -> 加载主题 -> 显示主窗口。
+装配流程：加载配置 -> 初始化数据库上下文 -> 创建 QApplication -> 加载主题
+（含字体：思源黑体/Inter + 字号缩放）-> 跨天检测 -> 显示主窗口。
 """
 import sys
 
@@ -8,19 +9,9 @@ from PySide6.QtWidgets import QApplication
 
 from app.app_context import AppContext
 from core.config import load_config
-from core.paths import resource_dir
+from core.theme import load_qss
 from core.version import APP_VERSION
 from gui.main_window import MainWindow
-
-# 主题 QSS 为只读打包资源：开发模式位于项目根，打包后位于解包目录（sys._MEIPASS）。
-THEME_DIR = resource_dir() / "gui" / "theme"
-
-
-def load_theme_stylesheet(theme: str) -> str:
-    """加载主题 QSS；未知主题名回退暗色。"""
-    name = theme if theme in ("dark", "light") else "dark"
-    qss_path = THEME_DIR / f"{name}.qss"
-    return qss_path.read_text(encoding="utf-8")
 
 
 def main() -> int:
@@ -35,7 +26,12 @@ def main() -> int:
     app.setApplicationDisplayName(config.app.name)
     app.setApplicationVersion(APP_VERSION)
     app.setStyle("Fusion")  # 统一跨平台风格，保证 QSS 表现一致
-    app.setStyleSheet(load_theme_stylesheet(config.app.theme))
+    # V2.1：主题 + 字体（思源黑体/Inter + 字号缩放）统一经 core.theme 加载
+    app.setStyleSheet(load_qss(
+        theme=config.app.theme,
+        font_family=config.app.font_family,
+        font_scale=config.app.font_scale,
+    ))
 
     window = MainWindow(context)
     window.show()

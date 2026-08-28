@@ -34,6 +34,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "always_on_top": False,
         "tray_enabled": True,
         "show_pet": True,
+        "font_family": "lumi",
+        "font_scale": 1.0,
         "last_active_date": None,
     },
     "database": {
@@ -72,6 +74,9 @@ class AppConfig:
     always_on_top: bool = False
     tray_enabled: bool = True
     show_pet: bool = True  # 启动时显示猫咪 AI 桌宠
+    # V2.1 字体：lumi=思源黑体+Inter / system=系统默认；font_scale=字号缩放(1.0=100%)
+    font_family: str = "lumi"
+    font_scale: float = 1.0
     # 内部字段：上次活跃日（DayManager 读写，设置页不展示）
     last_active_date: Optional[str] = None
 

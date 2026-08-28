@@ -87,3 +87,23 @@ def test_save_config_sections_preserve_other_sections(tmp_path):
     assert raw["app"]["always_on_top"] is True
     # ai 节未被覆盖，api_key 保留
     assert raw["ai"]["api_key"] == "sk-用户真实key"
+
+
+def test_app_font_defaults():
+    """V2.1 字体配置默认值。"""
+    config = load_config(DEFAULT_CONFIG_PATH)
+    assert config.app.font_family == "lumi"
+    assert config.app.font_scale == 1.0
+
+
+def test_app_font_roundtrip(tmp_path):
+    """字体设置写回后可读回。"""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("app:\n  name: Lumi\n", encoding="utf-8")
+    config = load_config(cfg)
+    config.app.font_family = "system"
+    config.app.font_scale = 1.2
+    save_config(config, cfg, sections=("app",))
+    loaded = load_config(cfg)
+    assert loaded.app.font_family == "system"
+    assert loaded.app.font_scale == 1.2

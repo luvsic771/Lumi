@@ -9,7 +9,9 @@ from typing import Callable
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QFrame,
+    QHBoxLayout,
     QLabel,
     QVBoxLayout,
     QWidget,
@@ -70,6 +72,47 @@ class SettingsView(QWidget):
         general_layout.addWidget(hint)
         layout.addWidget(general)
 
+        # ---- 字体与显示（V2.1） ----
+        display, display_layout = self._make_group("字体与显示")
+
+        size_row = QHBoxLayout()
+        size_row.setSpacing(8)
+        size_label = QLabel("字体大小")
+        size_label.setObjectName("SettingLabel")
+        size_row.addWidget(size_label)
+        self.font_scale_combo = QComboBox()
+        self.font_scale_combo.setObjectName("FilterCombo")
+        for pct in (80, 90, 100, 110, 120, 130):
+            self.font_scale_combo.addItem(f"{pct}%", pct)
+        current_pct = int(round(self.context.config.app.font_scale * 100))
+        idx = self.font_scale_combo.findData(current_pct)
+        if idx < 0:
+            idx = self.font_scale_combo.findData(100)
+        self.font_scale_combo.setCurrentIndex(max(0, idx))
+        self.font_scale_combo.currentIndexChanged.connect(self._on_font_scale)
+        size_row.addWidget(self.font_scale_combo, 1)
+        display_layout.addLayout(size_row)
+
+        family_row = QHBoxLayout()
+        family_row.setSpacing(8)
+        family_label = QLabel("字体")
+        family_label.setObjectName("SettingLabel")
+        family_row.addWidget(family_label)
+        self.font_family_combo = QComboBox()
+        self.font_family_combo.setObjectName("FilterCombo")
+        self.font_family_combo.addItem("Lumi 默认（思源黑体 + Inter）", "lumi")
+        self.font_family_combo.addItem("系统默认", "system")
+        fidx = self.font_family_combo.findData(self.context.config.app.font_family)
+        self.font_family_combo.setCurrentIndex(max(0, fidx))
+        self.font_family_combo.currentIndexChanged.connect(self._on_font_family)
+        family_row.addWidget(self.font_family_combo, 1)
+        display_layout.addLayout(family_row)
+
+        font_hint = QLabel("字体与大小设置保存后，重启 Lumi 生效")
+        font_hint.setObjectName("PageHint")
+        display_layout.addWidget(font_hint)
+        layout.addWidget(display)
+
         # ---- 关于 ----
         about, about_layout = self._make_group("关于")
 
@@ -112,6 +155,21 @@ class SettingsView(QWidget):
         if self.on_pet_toggled is not None:
             self.on_pet_toggled(checked)
         self._save()
+
+    # ---- 字体（V2.1） ----
+    def _on_font_scale(self, index: int) -> None:
+        """字体大小缩放（80%-130%），保存后重启生效。"""
+        pct = self.font_scale_combo.itemData(index)
+        if pct is not None:
+            self.context.config.app.font_scale = pct / 100.0
+            self._save()
+
+    def _on_font_family(self, index: int) -> None:
+        """字体选择（思源黑体+Inter / 系统默认），保存后重启生效。"""
+        family = self.font_family_combo.itemData(index)
+        if family is not None:
+            self.context.config.app.font_family = family
+            self._save()
 
     def _save(self) -> None:
         from core.config import save_config

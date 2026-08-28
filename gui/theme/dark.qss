@@ -1,12 +1,14 @@
-/* ============ Lumi 暗色主题 V2 ============
-   风格：现代 AI 科技风（参考主流 AI 桌面助手/Fluent）
-   主色：紫荧光 #8B5CF6 / 副 #A78BFA
-   背景：主窗 #0F1120 / 侧栏 #0A0C16 / 卡片 #171A2C / 悬停 #1E2236 / 选中 #2A2E45
-   文字：主 #EDEFF7 / 次级 #9299AD / 弱 #5E6577
+/* ============ Lumi 暗色主题 V2.1 ============
+   语义色体系（gui/theme/tokens.py 单一来源）：
+   品牌：蓝紫（主操作/选中）  暖阳 #F6C85F（欢迎/亮点）  活力绿 #4ADE80（完成/正向）
+   层级：背景 < Surface < Card < Elevated；文字：主/次/弱/禁用
+   字体：中文 思源黑体（Source Han Sans SC/Noto Sans SC）· 英文 Inter
+   说明：font-family 使用 %FONT_STACK% 占位，启动时由 core/theme.py 按用户设置替换；
+         font-size 支持按 font_scale 缩放（同样由 theme.py 处理）。
 */
 
 * {
-    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    font-family: %FONT_STACK%;
     font-size: 13px;
 }
 
@@ -16,13 +18,13 @@ QMainWindow {
 
 /* 外层圆角容器（配合 WA_TranslucentBackground 与阴影） */
 #RootContainer {
-    background: #0F1120;
+    background: #12141F;
     border-radius: 16px;
 }
 
 /* 左侧导航栏 */
 #SideBar {
-    background: #0A0C16;
+    background: #10131C;
     border-top-left-radius: 16px;
     border-bottom-left-radius: 16px;
     border-right: 1px solid #1C2033;
@@ -58,7 +60,7 @@ QMainWindow {
 
 QPushButton#NavButton {
     background: transparent;
-    color: #9299AD;
+    color: #B8BFD6;
     border: none;
     border-radius: 10px;
     padding: 10px 14px;
@@ -620,3 +622,48 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     color: #B7BDD1;
     font-size: 12px;
 }
+
+/* ============ V2.1 主题统一（语义色 / 对比度 / 弹层） ============ */
+/* 弹层 / 下拉深色（修复规划页等 popup 白色背景，与深色主题割裂） */
+QComboBox QAbstractItemView {
+    background: #262C42;
+    color: #EDEFF7;
+    selection-background-color: #3D4666;
+    selection-color: #FFFFFF;
+    border: 1px solid #2A3047;
+    border-radius: 6px;
+}
+QScrollArea {
+    background: transparent;
+    border: none;
+}
+QMenu {
+    background: #1D2233;
+    border: 1px solid #2A3047;
+    color: #EDEFF7;
+}
+QToolTip {
+    background: #262C42;
+    color: #EDEFF7;
+    border: 1px solid #2A3047;
+}
+
+/* 暖阳色：欢迎 / 日期 / Lumi 人格表达（克制使用，不做大面积铺色） */
+#GreetingTitle {
+    color: #F6C85F;
+    font-weight: bold;
+}
+#GreetingDate {
+    color: #B8BFD6;
+}
+
+/* 文字层级提亮（对比度优先，主内容必须清晰） */
+#PageTitle { color: #EDEFF7; }
+#PageHint { color: #8A91A8; }
+#TaskTitle { color: #EDEFF7; }
+#TaskMeta { color: #B8BFD6; }
+#CardHint { color: #8A91A8; }
+#CardTitle { color: #EDEFF7; }
+#StatCardTitle { color: #B8BFD6; font-size: 12px; }
+#AboutText { color: #B8BFD6; }
+QPushButton#PopupButton { color: #B8BFD6; }
