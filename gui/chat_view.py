@@ -116,7 +116,7 @@ class ChatView(QWidget):
         layout.setSpacing(10)
 
         header = QHBoxLayout()
-        title = QLabel("🤖 AI 聊天")
+        title = QLabel("🤖 AI 助手")
         title.setObjectName("PageTitle")
         header.addWidget(title)
         header.addStretch(1)

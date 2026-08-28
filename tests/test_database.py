@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import inspect, text
+from sqlalchemy import create_engine, inspect, text
 
 from core.database import (
     create_db_engine,
@@ -147,3 +147,74 @@ def test_db_path_parent_dir_created(tmp_path):
     init_db(engine)
     assert Path(db_path).exists()
     engine.dispose()
+
+
+# ---- V2 迁移：旧库补列 + date 回填 ----
+def _build_legacy_tasks_db(db_path: Path) -> None:
+    """构造 V1 风格 tasks 表（无 date/tags/goal_id，且无 goals 表）。"""
+    eng = create_engine(f"sqlite:///{db_path.as_posix()}")
+    with eng.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE tasks ("
+            "id INTEGER PRIMARY KEY, title VARCHAR(200), content TEXT, "
+            "category VARCHAR(50), priority INTEGER, status VARCHAR(20), "
+            "due_at DATETIME, remind_at DATETIME, reminded BOOLEAN, "
+            "created_at DATETIME, completed_at DATETIME)"
+        ))
+        conn.execute(text(
+            "INSERT INTO tasks (title, content, category, priority, status, created_at) "
+            "VALUES ('旧任务A', '内容A', '默认', 2, 'pending', '2025-01-15 10:00:00.000000')"
+        ))
+        conn.execute(text(
+            "INSERT INTO tasks (title, content, category, priority, status, created_at) "
+            "VALUES ('旧任务B', '内容B', '默认', 1, 'completed', '2024-12-31 09:00:00.000000')"
+        ))
+    eng.dispose()
+
+
+def test_migration_adds_columns_and_backfills_date(tmp_path):
+    """旧库启动时补齐 date/tags/goal_id，date 取 created_at 日期。"""
+    db_path = tmp_path / "legacy.db"
+    _build_legacy_tasks_db(db_path)
+    engine = create_db_engine(db_path)
+    init_db(engine)
+
+    cols = {r[1] for r in engine.connect().execute(text("PRAGMA table_info(tasks)")).fetchall()}
+    assert {"date", "tags", "goal_id"} <= cols
+    # goals 新表已建
+    assert "goals" in set(inspect(engine).get_table_names())
+
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text('SELECT title, "date", tags, goal_id FROM tasks ORDER BY id')
+        ).fetchall()
+    assert rows[0][0] == "旧任务A"
+    assert rows[0][1] == "2025-01-15"   # date 由 created_at 回填
+    assert rows[0][2] == ""             # tags 默认空串
+    assert rows[0][3] is None           # goal_id 可空
+    assert rows[1][1] == "2024-12-31"   # 旧任务 B 亦回填
+    engine.dispose()
+
+
+def test_migration_idempotent(tmp_path):
+    """迁移幂等：重复 init_db 无副作用、不报错、不损坏数据。"""
+    db_path = tmp_path / "legacy.db"
+    _build_legacy_tasks_db(db_path)
+    engine = create_db_engine(db_path)
+    init_db(engine)
+    init_db(engine)  # 第二次执行应安全且列已存在
+
+    cols = {r[1] for r in engine.connect().execute(text("PRAGMA table_info(tasks)")).fetchall()}
+    assert {"date", "tags", "goal_id"} <= cols
+    with engine.connect() as conn:
+        count = conn.execute(text("SELECT COUNT(*) FROM tasks")).scalar()
+    assert count == 2  # 原数据无损
+    engine.dispose()
+
+
+def test_new_tasks_columns_on_fresh_db(db):
+    """全新库 tasks 即含 V2 三列。"""
+    engine, _ = db
+    cols = {r[1] for r in engine.connect().execute(text("PRAGMA table_info(tasks)")).fetchall()}
+    assert {"date", "tags", "goal_id"} <= cols
+    assert "goals" in set(inspect(engine).get_table_names())

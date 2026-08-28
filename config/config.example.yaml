@@ -9,6 +9,7 @@ app:
   always_on_top: false      # 窗口默认置顶
   tray_enabled: true        # 启用系统托盘常驻
   show_pet: true            # 显示猫咪 AI 桌宠
+  last_active_date: ""      # 内部：上次活跃日期（V2 跨天归档用，勿手改）
 
 database:
   path: database/assistant.db   # SQLite 文件路径（相对项目根目录）
@@ -17,6 +18,13 @@ reminder:
   scan_interval_seconds: 15     # 提醒扫描间隔（秒）
   sound_enabled: true           # 提醒时播放提示音
   default_offset_minutes: 0     # 无提醒时间时的默认提前量（分钟）
+
+# ---- V2：番茄钟设置 ----
+pomodoro:
+  focus_min: 25             # 专注时长（分钟）
+  short_break_min: 5        # 短休息（分钟）
+  long_break_min: 15        # 长休息（分钟）
+  long_break_interval: 4    # 每 N 个番茄后进入长休息
 
 # ---- Phase 2 预留：AI 配置 ----
 ai:

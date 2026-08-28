@@ -98,3 +98,16 @@ def test_reset_discards_current(env):
     records = focus.history(limit=5)
     assert len(records) == 1          # start 已写库
     assert records[0].finished is False
+
+
+def test_records_by_date(env):
+    """按日查询专注记录。"""
+    focus, _ = env
+    focus.start(duration_min=25)
+    focus.finish()
+    today = datetime.now().strftime("%Y-%m-%d")
+    today_records = focus.records_by_date(today)
+    assert len(today_records) == 1
+    assert today_records[0].duration_min == 25
+    # 其它日期无记录
+    assert focus.records_by_date("2000-01-01") == []

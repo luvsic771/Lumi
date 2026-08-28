@@ -5,26 +5,27 @@
 
 ## 当前阶段
 
-**Phase 4 MCP —— ✅ 已完成（15 工具 + GitHub token 鉴权 + 232 测试，tag v0.4.0）。下一阶段：Phase 5 发布**
+**Lumi V2 —— ✅ 已完成（今日工作台/任务归档/规划目标/历史/番茄钟自定义/Agent 数据接口，344 测试，tag v0.6.0）**
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | Phase 0 | 工程初始化 | ✅ 完成 |
 | Phase 1 | MVP（便签/任务/提醒/番茄钟/设置） | ✅ 完成（tag v0.1.0） |
 | Phase 2 | AI：DeepSeek 聊天 + 自然语言建任务 | ✅ 完成（tag v0.2.0） |
-| Phase 3 | Agent：ReAct 循环 + 任务/日历/文件工具 | ✅ 开发完成（tag v0.3.0，待实测） |
-| Phase 4 | MCP：JSON-RPC stdio 服务器 + GitHub/知识库/文件工具（15 工具） | ✅ 完成（tag v0.4.0，待实测） |
-| Phase 5 | 桌宠/动画/PyInstaller 打包 | 未开始 |
+| Phase 3 | Agent：ReAct 循环 + 任务/日历/文件工具 | ✅ 完成（tag v0.3.0） |
+| Phase 4 | MCP：JSON-RPC stdio + GitHub/知识库/文件（15 工具） | ✅ 完成（tag v0.4.0） |
+| Phase 5 | 桌宠/动画/PyInstaller 打包 | ✅ 完成（tag v0.5.0） |
+| **V2** | 今日/任务/规划/便签/番茄钟/AI助手 导航 + 每日归档 + 历史 + 目标 + 番茄钟自定义 + Agent 数据接口 | ✅ 完成（tag v0.6.0） |
 
 ## 版本与分支
 
-- 当前 tag：`v0.4.0`（Phase 4 MCP 能力）
+- 当前 tag：`v0.6.0`（Lumi V2）
 - main 分支：commit 见 `git log --oneline`
 - 进行中分支：无
 
 ## 测试基线
 
-- `pytest tests/`：**232 passed**
+- `pytest tests/`：**344 passed**
 - 运行：`.\.venv\Scripts\python.exe -m pytest tests/`
 - 注意：测试必须隔离写盘路径（monkeypatch `core.config.DEFAULT_CONFIG_PATH`），
   禁止污染真实 `config/config.yaml`

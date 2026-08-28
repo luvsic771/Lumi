@@ -58,8 +58,62 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
 
 
 def init_db(engine: Engine) -> None:
-    """初始化数据库：创建全部表（幂等）。"""
+    """初始化数据库：创建全部表（幂等）并执行轻量迁移。
+
+    1. create_all 幂等创建全部表（含 V2 新增 goals 表；旧库已有表自动跳过）；
+    2. 对旧库 tasks 表缺列执行 ALTER TABLE ADD COLUMN，并回填 date 默认值。
+    """
     models.Base.metadata.create_all(engine)
+    _run_light_migrations(engine)
+
+
+def _table_names(engine: Engine) -> set[str]:
+    """当前库中已存在的表名集合。"""
+    from sqlalchemy import inspect
+
+    return set(inspect(engine).get_table_names())
+
+
+def _run_light_migrations(engine: Engine) -> None:
+    """轻量迁移：检测旧库 tasks 表缺列并补齐，幂等、不损坏旧数据。
+
+    迁移策略（严格按 V2_CONTRACT 第 6 节）：
+    - tasks 缺 date/tags/goal_id 则 `ALTER TABLE ADD COLUMN`；
+    - 旧任务 date 默认=该行 created_at 的日期字符串（YYYY-MM-DD）；
+    - 保证可重复执行（重复调用无副作用）。
+    """
+    tables = _table_names(engine)
+    if "tasks" not in tables:
+        return  # 新库由 create_all 建全，无需迁移
+
+    cols = _columns_of(engine, "tasks")
+    with engine.begin() as conn:
+        if "date" not in cols:
+            conn.execute(text('ALTER TABLE tasks ADD COLUMN "date" VARCHAR(10)'))
+        if "tags" not in cols:
+            # 带默认空串，避免旧行 tags 为 NULL（模型默认亦为 ""）
+            conn.execute(
+                text('ALTER TABLE tasks ADD COLUMN "tags" VARCHAR(200) NOT NULL DEFAULT \'\'')
+            )
+        if "goal_id" not in cols:
+            # 旧库仅补可空整型列（不强制 DB 级外键，兼容 SQLite ADD COLUMN 限制）
+            conn.execute(text('ALTER TABLE tasks ADD COLUMN "goal_id" INTEGER'))
+
+    # 回填 date：旧行默认取 created_at 的日期部分（SQLAlchemy 落库为 ISO 字符串）
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                'UPDATE tasks SET "date" = substr(created_at, 1, 10) '
+                'WHERE ("date" IS NULL OR "date" = \'\')'
+            )
+        )
+
+
+def _columns_of(engine: Engine, table: str) -> set[str]:
+    """通过 PRAGMA table_info 读取指定表的列名集合。"""
+    with engine.begin() as conn:
+        rows = conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
+        return {row[1] for row in rows}
 
 
 @contextmanager

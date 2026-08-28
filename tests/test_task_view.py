@@ -113,3 +113,69 @@ def test_delete_button_removes_task(qt_app, tmp_path):
     row.delete_requested.emit(task.id)  # 模拟点击删除
     assert manager.get(task.id) is None
     view.deleteLater()
+
+
+# ============ V2：标签显示 / 标签筛选（用假 manager，不依赖真实 DB） ============
+class FakeTagTask:
+    _seq = 0
+
+    def __init__(self, title: str, tags: str = "") -> None:
+        FakeTagTask._seq += 1
+        self.id = FakeTagTask._seq
+        self.title = title
+        self.tags = tags
+        self.category = "默认"
+        self.priority = 2
+        self.status = "pending"
+        self.content = ""
+        self.due_at = None
+
+
+class FakeTagManager:
+    """仅实现标签测试所需的最小接口。"""
+
+    def __init__(self, tasks: list) -> None:
+        self._tasks = tasks
+
+    def list(self, status=None, category=None, keyword=None, date=None,
+             tags=None, goal_id=None):
+        out = list(self._tasks)
+        if status:
+            out = [t for t in out if t.status == status]
+        if tags:
+            tset = set(tags.split(","))
+            out = [t for t in out if tset & set((t.tags or "").split(","))]
+        return out
+
+    def categories(self):
+        return []
+
+
+def test_tag_chip_displayed(qt_app):
+    """带标签任务渲染标签徽章。"""
+    from PySide6.QtWidgets import QLabel
+
+    view = TaskView(FakeTagManager([FakeTagTask("学习任务", "学习,重要")]))
+    row = view.list_widget.itemWidget(view.list_widget.item(0))
+    chips = [c for c in row.findChildren(QLabel) if c.objectName() == "TagChip"]
+    assert len(chips) == 1
+    assert "#学习" in chips[0].text()
+    assert "#重要" in chips[0].text()
+    view.deleteLater()
+
+
+def test_tag_filter(qt_app):
+    """按标签筛选列表。"""
+    view = TaskView(FakeTagManager([
+        FakeTagTask("学习Redis", "学习,重要"),
+        FakeTagTask("健身打卡", "健身"),
+    ]))
+    # 全部标签 + 学习 + 健身 + 重要
+    assert view.tag_combo.count() == 4
+    idx = view.tag_combo.findText("学习")
+    view.tag_combo.setCurrentIndex(idx)
+    assert view.list_widget.count() == 1
+    row = view.list_widget.itemWidget(view.list_widget.item(0))
+    assert row.title_label.text() == "学习Redis"
+    view.deleteLater()
+

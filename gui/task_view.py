@@ -19,12 +19,15 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from core.models import Task, TaskStatus
 from core.task_manager import TaskManager
+from gui._compat import call_with_supported, task_tags
+from gui.history_view import HistoryView
 from gui.task_dialog import TaskDialog
 
 # (显示名, 过滤值)
@@ -87,6 +90,13 @@ class TaskListItem(QFrame):
         if task.due_at and task.due_at < datetime.now() and task.status != TaskStatus.COMPLETED:
             self.meta_label.setStyleSheet("color: #E5484D;")
         text_col.addWidget(self.meta_label)
+
+        # 标签显示（V2：tags 逗号分隔）
+        tags = task_tags(task)
+        if tags:
+            tags_label = QLabel("  ".join(f"#{t}" for t in tags))
+            tags_label.setObjectName("TagChip")
+            text_col.addWidget(tags_label)
         layout.addLayout(text_col, 1)
 
         # 操作按钮
@@ -125,6 +135,16 @@ class TaskView(QWidget):
         layout.setContentsMargins(20, 12, 20, 16)
         layout.setSpacing(10)
 
+        self.tabs = QTabWidget()
+        self.tabs.setObjectName("TabWidget")
+        layout.addWidget(self.tabs)
+
+        # ---- Tab 0: 任务列表 ----
+        task_page = QWidget()
+        task_layout = QVBoxLayout(task_page)
+        task_layout.setContentsMargins(0, 8, 0, 0)
+        task_layout.setSpacing(10)
+
         header = QHBoxLayout()
         title = QLabel("✅ 任务")
         title.setObjectName("PageTitle")
@@ -136,7 +156,7 @@ class TaskView(QWidget):
         self.new_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.new_btn.clicked.connect(self._new_task)
         header.addWidget(self.new_btn)
-        layout.addLayout(header)
+        task_layout.addLayout(header)
 
         # 筛选工具栏
         toolbar = QHBoxLayout()
@@ -149,6 +169,11 @@ class TaskView(QWidget):
         self.status_combo.currentIndexChanged.connect(lambda _i: self.reload())
         toolbar.addWidget(self.status_combo)
 
+        self.tag_combo = QComboBox()
+        self.tag_combo.setObjectName("FilterCombo")
+        self.tag_combo.currentIndexChanged.connect(lambda _i: self.reload())
+        toolbar.addWidget(self.tag_combo)
+
         self.category_combo = QComboBox()
         self.category_combo.setObjectName("FilterCombo")
         self.category_combo.currentIndexChanged.connect(lambda _i: self.reload())
@@ -160,18 +185,24 @@ class TaskView(QWidget):
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.textChanged.connect(lambda _t: self.reload())
         toolbar.addWidget(self.search_edit, 1)
-        layout.addLayout(toolbar)
+        task_layout.addLayout(toolbar)
 
         # 任务列表
         self.list_widget = QListWidget()
         self.list_widget.setObjectName("TaskList")
         self.list_widget.setSpacing(6)
-        layout.addWidget(self.list_widget, 1)
+        task_layout.addWidget(self.list_widget, 1)
 
         self.empty_label = QLabel("暂无任务，点击右上角「新建任务」开始")
         self.empty_label.setObjectName("PageHint")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.empty_label)
+        task_layout.addWidget(self.empty_label)
+
+        self.tabs.addTab(task_page, "📋 任务")
+
+        # ---- Tab 1: 历史记录 ----
+        self.history_view = HistoryView(self.manager)
+        self.tabs.addTab(self.history_view, "📚 历史")
 
     # ---- 数据 ----
     def _current_status(self) -> TaskStatus | None:
@@ -180,6 +211,29 @@ class TaskView(QWidget):
     def _current_category(self) -> str | None:
         text = self.category_combo.currentText()
         return None if text in ("", "全部分类") else text
+
+    def _current_tag(self) -> str | None:
+        """当前选中的标签过滤值（"全部标签" 返回 None）。"""
+        text = self.tag_combo.currentText()
+        return None if text in ("", "全部标签") else text
+
+    def _refresh_tag_options(self) -> None:
+        """刷新标签下拉（保留当前选择）；数据来自 manager.list()。"""
+        current = self.tag_combo.currentText()
+        tags: set[str] = set()
+        try:
+            for task in self.manager.list():
+                tags.update(task_tags(task))
+        except Exception:  # noqa: BLE001  # 假 service 可能缺省
+            tags = set()
+        self.tag_combo.blockSignals(True)
+        self.tag_combo.clear()
+        self.tag_combo.addItem("全部标签")
+        self.tag_combo.addItems(sorted(tags))
+        idx = self.tag_combo.findText(current)
+        if idx >= 0:
+            self.tag_combo.setCurrentIndex(idx)
+        self.tag_combo.blockSignals(False)
 
     def _refresh_category_options(self) -> None:
         """刷新分类下拉（保留当前选择）。"""
@@ -196,11 +250,15 @@ class TaskView(QWidget):
     def reload(self) -> None:
         """按当前筛选条件刷新列表。"""
         self._refresh_category_options()
+        self._refresh_tag_options()
         keyword = self.search_edit.text().strip() or None
-        tasks = self.manager.list(
+        # 用 call_with_supported 兼容新旧 list 签名（tags 为 V2 新增）
+        tasks = call_with_supported(
+            self.manager.list,
             status=self._current_status(),
             category=self._current_category(),
             keyword=keyword,
+            tags=self._current_tag(),
         )
 
         self.list_widget.clear()

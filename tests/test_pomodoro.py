@@ -116,3 +116,78 @@ def test_task_combo_lists_active_tasks(qt_app, tmp_path):
     titles = [view.task_combo.itemText(i) for i in range(view.task_combo.count())]
     assert "写周报" in titles
     view.deleteLater()
+
+
+# ============ V2：自定义时长 / 休息设置 / 保存 config ============
+from types import SimpleNamespace  # noqa: E402
+
+from gui.pomodoro import CUSTOM_INDEX, POMODORO_DEFAULTS  # noqa: E402
+
+
+class FakeConfig:
+    """带 pomodoro 节的假 config（用于持久化测试）。"""
+
+    def __init__(self) -> None:
+        self.pomodoro = SimpleNamespace(**dict(POMODORO_DEFAULTS))
+
+
+def test_custom_minutes_selectable(qt_app, tmp_path):
+    """选择「自定义」后可用 QSpinBox 输入任意分钟。"""
+    engine = create_db_engine(tmp_path / "t.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    view = PomodoroView(FocusManager(factory), TaskManager(factory))
+    view.duration_combo.setCurrentIndex(CUSTOM_INDEX)
+    assert view.custom_minutes_spin.isEnabled()
+    view.custom_minutes_spin.setValue(50)
+    assert view._duration_min == 50
+    assert view._total_seconds == 50 * 60
+    assert view._remaining_seconds == 50 * 60
+    view.deleteLater()
+
+
+def test_break_settings_loaded_and_saved(qt_app, tmp_path, monkeypatch):
+    """休息设置输入保存，且写回 config.pomodoro。"""
+    engine = create_db_engine(tmp_path / "t.db")
+    init_db(engine)
+    session_factory = create_session_factory(engine)
+    config = FakeConfig()
+
+    saved = []
+    monkeypatch.setattr("gui.pomodoro.save_config", lambda cfg, sections=None: saved.append(cfg))
+
+    view = PomodoroView(FocusManager(session_factory), TaskManager(session_factory), config=config)
+    # config 中的默认值应加载到输入框
+    assert view.short_break_spin.value() == POMODORO_DEFAULTS["short_break_min"]
+
+    view.short_break_spin.setValue(8)
+    view.long_break_spin.setValue(20)
+    view.long_break_interval_spin.setValue(6)
+    view._save_settings()
+    assert view._short_break == 8
+    assert view._long_break == 20
+    assert view._interval == 6
+    # 持久化被调用且写回配置对象
+    assert saved
+    assert config.pomodoro.short_break_min == 8
+    assert config.pomodoro.long_break_min == 20
+    assert config.pomodoro.long_break_interval == 6
+    view.deleteLater()
+
+
+def test_custom_focus_persisted(qt_app, tmp_path, monkeypatch):
+    """自定义专注时长保存时写入 config.pomodoro.focus_min。"""
+    engine = create_db_engine(tmp_path / "t.db")
+    init_db(engine)
+    session_factory = create_session_factory(engine)
+    config = FakeConfig()
+    monkeypatch.setattr(
+        "gui.pomodoro.save_config", lambda cfg, sections=None: None
+    )
+    view = PomodoroView(FocusManager(session_factory), TaskManager(session_factory), config=config)
+    view.duration_combo.setCurrentIndex(CUSTOM_INDEX)
+    view.custom_minutes_spin.setValue(55)
+    view._save_settings()
+    assert config.pomodoro.focus_min == 55
+    view.deleteLater()
+

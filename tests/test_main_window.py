@@ -32,25 +32,74 @@ def _make_window(tmp_path) -> MainWindow:
 
 
 def test_window_constructs(qt_app, tmp_path):
-    """主窗口构造成功：标题、透明背景、导航按钮数量与页面数一致。"""
+    """主窗口构造成功：标题、透明背景、导航按钮数量与页面数一致（7 页）。"""
     window = _make_window(tmp_path)
     assert window.windowTitle() == "Lumi"
     assert window.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-    assert len(window.nav_buttons) == len(NAV_PAGES) == 5
-    assert window.stack.count() == 5
+    assert len(window.nav_buttons) == len(NAV_PAGES) == 7
+    assert window.stack.count() == 7
+    window.close()
+
+
+def test_nav_pages_order(qt_app, tmp_path):
+    """导航顺序与索引符合契约。"""
+    from gui.main_window import NAV_PAGES
+
+    assert NAV_PAGES == (
+        "🏠 今日", "📋 任务", "🎯 规划", "📝 便签", "⏱ 番茄钟", "🤖 AI助手", "⚙ 设置",
+    )
+
+
+def test_service_exposed(qt_app, tmp_path):
+    """主窗口暴露 V2 服务：goal_manager / day_manager / 各视图。"""
+    window = _make_window(tmp_path)
+    assert hasattr(window, "goal_manager")
+    assert hasattr(window, "day_manager")
+    assert hasattr(window, "task_view")
+    assert hasattr(window, "task_manager")
+    assert hasattr(window, "note_panel")
+    assert hasattr(window, "pomodoro_view")
+    assert hasattr(window, "settings_view")
+    assert hasattr(window, "chat_view")
     window.close()
 
 
 def test_nav_switch_page(qt_app, tmp_path):
     """点击导航按钮切换到对应页面。"""
     window = _make_window(tmp_path)
-    window.nav_buttons[2].click()
-    assert window.stack.currentIndex() == 2
-    assert window.nav_buttons[2].isChecked()
+    window.nav_buttons[1].click()
+    assert window.stack.currentIndex() == 1
+    assert window.nav_buttons[1].isChecked()
 
     window.nav_buttons[0].click()
     assert window.stack.currentIndex() == 0
     assert window.nav_buttons[0].isChecked()
+    window.close()
+
+
+def test_placeholder_pages(qt_app, tmp_path):
+    """今日/规划为占位页，其余为真实页面。"""
+    window = _make_window(tmp_path)
+    # 0=今日（占位）、2=规划（占位）：非任务/聊天等真实页
+    assert window.stack.widget(0) is not None
+    assert window.stack.widget(0) is not window.task_view
+    assert window.stack.widget(2) is not window.task_view
+    assert window.stack.widget(2) is not window.chat_view
+    # 真实页面位置
+    assert window.stack.widget(1) is window.task_view
+    assert window.stack.widget(3) is window.note_panel
+    assert window.stack.widget(4) is window.pomodoro_view
+    assert window.stack.widget(5) is window.chat_view
+    assert window.stack.widget(6) is window.settings_view
+    window.close()
+
+
+def test_reminder_open_switches_to_task_page(qt_app, tmp_path):
+    """提醒弹窗打开任务 -> 切换到任务页(索引 1)，而非旧索引 2。"""
+    window = _make_window(tmp_path)
+    # 用不存在的任务 id 触发回调：应切到任务页并安全 reload
+    window._on_reminder_open_task(9999)
+    assert window.stack.currentIndex() == 1
     window.close()
 
 

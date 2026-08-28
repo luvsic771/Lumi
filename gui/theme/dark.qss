@@ -431,3 +431,109 @@ QMenu::separator {
     background: #323A55;
     margin: 4px 8px;
 }
+
+/* ============ 今日 / 规划 / 历史 页（V2） ============ */
+/* 圆角卡片 */
+#Card {
+    background: #232A3C;
+    border-radius: 12px;
+    border: 1px solid transparent;
+}
+#CardTitle {
+    color: #E8EAF2;
+    font-size: 15px;
+    font-weight: bold;
+}
+#CardHint {
+    color: #8A92A8;
+    font-size: 12px;
+}
+#StatValue {
+    color: #8B9CF8;
+    font-size: 22px;
+    font-weight: bold;
+}
+
+/* 进度条 */
+QProgressBar {
+    background: #2A3150;
+    border: none;
+    border-radius: 6px;
+    min-height: 10px;
+    max-height: 10px;
+    color: #E8EAF2;
+    font-size: 10px;
+    text-align: center;
+}
+QProgressBar::chunk {
+    background: #4A6CF7;
+    border-radius: 6px;
+}
+
+/* 标签徽章 */
+#TagChip {
+    color: #8B9CF8;
+    font-size: 11px;
+}
+#GoalTypeBadge {
+    font-size: 11px;
+    font-weight: bold;
+}
+
+/* 目标卡片内进度微调 */
+QSpinBox#FilterSpin,
+QSpinBox {
+    background: #232A3C;
+    border: 1px solid #323A55;
+    border-radius: 8px;
+    padding: 5px 8px;
+    color: #E8EAF2;
+}
+QSpinBox:focus {
+    border: 1px solid #4A6CF7;
+}
+
+/* TabWidget（任务页：任务 / 历史） */
+QTabWidget#TabWidget::pane {
+    border: none;
+    background: transparent;
+}
+QTabWidget#TabWidget QTabBar::tab {
+    background: transparent;
+    color: #9AA1B5;
+    border: none;
+    padding: 8px 16px;
+    margin-right: 4px;
+    border-radius: 8px;
+    font-weight: bold;
+}
+QTabWidget#TabWidget QTabBar::tab:selected {
+    background: #2A3150;
+    color: #8B9CF8;
+}
+QTabWidget#TabWidget QTabBar::tab:hover {
+    background: #232A3C;
+    color: #E8EAF2;
+}
+
+/* 滚动区域（今日/规划页） */
+#ScrollArea, #ScrollContainer {
+    background: transparent;
+    border: none;
+}
+QScrollBar:vertical {
+    background: transparent;
+    width: 8px;
+    margin: 0;
+}
+QScrollBar::handle:vertical {
+    background: #323A55;
+    border-radius: 4px;
+    min-height: 24px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #4A6CF7;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0;
+}

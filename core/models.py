@@ -1,9 +1,11 @@
-"""ORM 模型定义：Note / Task / Focus / Memory 四表。
+"""ORM 模型定义：Note / Task / Goal / Focus / Memory 五表。
 
 约定：
 - 所有表含 created_at / updated_at 审计字段；
 - Note 使用软删除（deleted_at），不物理删除；
 - Task.status 使用枚举，priority 1=高 2=中 3=低；
+- Task 新增 date（归属日）/ tags（逗号分隔标签）/ goal_id（关联目标）；
+- Goal 为年→月→周层级目标，progress 0-100，status 使用中文字符串；
 - Memory.embedding 预留向量字段（存 JSON 字符串），Phase 3 启用。
 """
 from __future__ import annotations
@@ -25,6 +27,11 @@ def _now() -> datetime:
     return datetime.now()
 
 
+def _today_str() -> str:
+    """今日归属日字符串 "YYYY-MM-DD"（任务归档/今日视图依据）。"""
+    return datetime.now().strftime("%Y-%m-%d")
+
+
 class TaskStatus(str, enum.Enum):
     """任务状态。"""
 
@@ -32,6 +39,15 @@ class TaskStatus(str, enum.Enum):
     IN_PROGRESS = "in_progress"  # 进行中
     COMPLETED = "completed"      # 已完成
     CANCELLED = "cancelled"      # 已取消
+
+
+# 目标状态（合法取值，GoalManager.set_status 校验用）
+GOAL_STATUSES = ("未开始", "进行中", "已完成", "已暂停", "已取消")
+GOAL_STATUS_NOT_STARTED = "未开始"
+GOAL_STATUS_IN_PROGRESS = "进行中"
+GOAL_STATUS_COMPLETED = "已完成"
+GOAL_STATUS_PAUSED = "已暂停"
+GOAL_STATUS_CANCELLED = "已取消"
 
 
 class Note(Base):
@@ -69,10 +85,19 @@ class Task(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
+    # V2 新增：任务归属日 / 标签 / 关联目标
+    date: Mapped[str] = mapped_column(String(10), default=_today_str)  # 归属日 "YYYY-MM-DD"
+    tags: Mapped[str] = mapped_column(String(200), default="")         # 逗号分隔标签，空=无标签
+    goal_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("goals.id", ondelete="SET NULL"), nullable=True
+    )  # 关联目标
+
     # 一个任务可有多个番茄钟记录
     focus_sessions: Mapped[list["Focus"]] = relationship(
         back_populates="task", cascade="all, delete-orphan"
     )
+    # 可选的关联目标（V2）
+    goal: Mapped[Optional["Goal"]] = relationship(back_populates="tasks")
 
     @property
     def is_overdue(self) -> bool:
@@ -82,6 +107,40 @@ class Task(Base):
             and self.due_at is not None
             and self.due_at < _now()
         )
+
+
+class Goal(Base):
+    """目标（年→月→周层级，供规划页）。
+
+    - status 使用中文字符串（见 GOAL_STATUSES），默认「未开始」；
+    - progress 0-100，100 自动置为完成（GoalManager.set_progress 处理）；
+    - parent_goal_id 指向父目标，构成年→月→周层级。
+    """
+
+    __tablename__ = "goals"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(200))                    # 目标名（必填）
+    description: Mapped[str] = mapped_column(Text, default="")        # 描述
+    type: Mapped[str] = mapped_column(String(10), default="week")     # 'year'|'month'|'week'
+    start_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    deadline: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    progress: Mapped[int] = mapped_column(Integer, default=0)         # 0-100
+    status: Mapped[str] = mapped_column(String(10), default=GOAL_STATUS_NOT_STARTED)
+    notes: Mapped[str] = mapped_column(Text, default="")              # 备注
+    parent_goal_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("goals.id", ondelete="SET NULL"), nullable=True
+    )  # 年→月→周 层级
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+    # 自引用层级：父目标 -> 子目标
+    parent: Mapped[Optional["Goal"]] = relationship(
+        back_populates="children", remote_side="Goal.id"
+    )
+    children: Mapped[list["Goal"]] = relationship(back_populates="parent")
+    # 关联该目标的任务
+    tasks: Mapped[list["Task"]] = relationship(back_populates="goal")
 
 
 class Focus(Base):

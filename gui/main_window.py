@@ -31,12 +31,16 @@ from PySide6.QtWidgets import (
 from ai.agent import Agent
 from ai.intent_parser import IntentParser
 from app.app_context import AppContext
+from core.day_manager import DayManager
 from core.focus_manager import FocusManager
+from core.goal_manager import GoalManager
 from core.note_manager import NoteManager
 from core.reminder import ReminderService
 from core.scheduler import ReminderScheduler
 from core.task_manager import TaskManager
+from core.version import APP_VERSION
 from gui.chat_view import ChatView
+from gui.goal_view import GoalView
 from gui.icons import create_app_icon
 from gui.note_panel import NotePanel
 from gui.pet import LumiPet
@@ -45,13 +49,18 @@ from gui.titlebar_icons import close_icon, minimize_icon, pin_icon
 from gui.reminder_popup import ReminderPopup
 from gui.settings_view import SettingsView
 from gui.task_view import TaskView
+from gui.today_view import TodayView
 from tools.base import ToolRegistry
 from tools.calendar_tool import build_calendar_tools
+from tools.day_tool import build_day_tools
 from tools.file_tool import build_file_tools
+from tools.focus_tool import build_focus_tools
+from tools.goal_tool import build_goal_tools
 from tools.task_tool import build_task_tools
 
 # 导航页面顺序（索引与 nav_buttons / stack 对齐）
-NAV_PAGES = ("AI 聊天", "便签", "任务", "番茄钟", "设置")
+# 0=今日 1=任务 2=规划 3=便签 4=番茄钟 5=AI助手 6=设置
+NAV_PAGES = ("🏠 今日", "📋 任务", "🎯 规划", "📝 便签", "⏱ 番茄钟", "🤖 AI助手", "⚙ 设置")
 
 
 class TitleBar(QWidget):
@@ -199,7 +208,7 @@ class MainWindow(QMainWindow):
             self.nav_buttons.append(btn)
 
         side_layout.addStretch(1)
-        version_label = QLabel("v0.1.0 MVP")
+        version_label = QLabel(f"v{APP_VERSION} V2")
         version_label.setObjectName("VersionLabel")
         side_layout.addWidget(version_label)
 
@@ -220,9 +229,12 @@ class MainWindow(QMainWindow):
         self.note_manager = NoteManager(self.context.session_factory)
         self.task_manager = TaskManager(self.context.session_factory)
         self.focus_manager = FocusManager(self.context.session_factory)
+        self.goal_manager = GoalManager(self.context.session_factory)
+        self.day_manager = DayManager(self.context.session_factory, self.context.config)
         self._setup_agent()
 
-        # 页面按 NAV_PAGES 顺序入栈
+        # 页面组件（AI 助手/便签/任务/番茄钟/设置为真实页面；今日/规划为占位，
+        # 由 UI 子代理后续替换为 today_view / goal_view，此处不 import 避免依赖未创建文件）
         self.intent_parser = IntentParser(self.context.llm)
         self.chat_view = ChatView(
             self.context.llm,
@@ -231,21 +243,31 @@ class MainWindow(QMainWindow):
             agent=self.agent,
             memory=self.context.memory,
         )
-        self.stack.addWidget(self.chat_view)  # 0: AI 聊天
-
         self.note_panel = NotePanel(self.note_manager)
-        self.stack.addWidget(self.note_panel)  # 1: 便签
-
         self.task_view = TaskView(self.task_manager)
-        self.stack.addWidget(self.task_view)  # 2: 任务
-
-        self.pomodoro_view = PomodoroView(self.focus_manager, self.task_manager)
-        self.stack.addWidget(self.pomodoro_view)  # 3: 番茄钟
-
+        self.pomodoro_view = PomodoroView(
+            self.focus_manager, self.task_manager, config=self.context.config
+        )
         self.settings_view = SettingsView(
             self.context, on_pet_toggled=self._set_pet_visible
         )
-        self.stack.addWidget(self.settings_view)  # 4: 设置
+
+        # 页面按 NAV_PAGES 顺序入栈
+        self.today_view = TodayView(
+            self.goal_manager,
+            self.day_manager,
+            self.task_manager,
+            self.focus_manager,
+            self.note_manager,
+        )
+        self.stack.addWidget(self.today_view)     # 0: 今日
+        self.stack.addWidget(self.task_view)      # 1: 任务
+        self.goal_view = GoalView(self.goal_manager)
+        self.stack.addWidget(self.goal_view)      # 2: 规划
+        self.stack.addWidget(self.note_panel)     # 3: 便签
+        self.stack.addWidget(self.pomodoro_view)  # 4: 番茄钟
+        self.stack.addWidget(self.chat_view)      # 5: AI 助手
+        self.stack.addWidget(self.settings_view)  # 6: 设置
 
         root_layout.addWidget(sidebar)
         root_layout.addWidget(content, 1)
@@ -269,13 +291,17 @@ class MainWindow(QMainWindow):
         return page
 
     def _setup_agent(self) -> None:
-        """注册 Agent 工具（任务/日历/文件）并创建 Agent。"""
+        """注册 Agent 工具（任务/日历/文件/目标/每日/专注）并创建 Agent。"""
         registry = ToolRegistry()
         registry.register_all(build_task_tools(self.task_manager))
         registry.register_all(build_calendar_tools(self.task_manager))
         # 文件工具限定在用户目录下的 LumiFiles
         files_root = Path.home() / "LumiFiles"
         registry.register_all(build_file_tools(files_root))
+        # V2：目标 / 每日 / 专注工具（Agent 可读写 Lumi 核心数据）
+        registry.register_all(build_goal_tools(self.goal_manager))
+        registry.register_all(build_day_tools(self.day_manager, self.task_manager))
+        registry.register_all(build_focus_tools(self.focus_manager))
         self.agent = Agent(self.context.llm, registry)
 
     # ---- 时间提醒 ----
@@ -304,7 +330,7 @@ class MainWindow(QMainWindow):
     def _on_reminder_open_task(self, task_id: int) -> None:
         """提醒弹窗「打开任务」：切换到任务页并聚焦该任务。"""
         self.show_normal()
-        self.switch_page(2)  # 任务页索引
+        self.switch_page(1)  # 任务页索引
         self.task_view.reload()
         # 高亮对应任务行
         for i in range(self.task_view.list_widget.count()):

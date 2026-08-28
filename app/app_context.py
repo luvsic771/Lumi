@@ -13,6 +13,8 @@ from ai.llm_client import LLMClient
 from ai.memory import MemoryStore
 from core.config import Config, load_config
 from core.database import create_db_engine, create_session_factory, init_db
+from core.day_manager import DayManager
+from core.goal_manager import GoalManager
 
 
 @dataclass
@@ -24,6 +26,8 @@ class AppContext:
     session_factory: sessionmaker[Session]
     llm: LLMClient = field(default=None)  # noqa: RUF008
     memory: MemoryStore = field(default=None)  # noqa: RUF008
+    goal_manager: GoalManager = field(default=None)  # noqa: RUF008
+    day_manager: DayManager = field(default=None)  # noqa: RUF008
 
     @classmethod
     def create(cls, config: Config | None = None) -> "AppContext":
@@ -38,4 +42,6 @@ class AppContext:
             session_factory=factory,
             llm=LLMClient(config.ai),
             memory=MemoryStore(factory),
+            goal_manager=GoalManager(factory),
+            day_manager=DayManager(factory, config),
         )

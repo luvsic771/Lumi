@@ -27,6 +27,8 @@ def main() -> int:
     """程序主入口，返回进程退出码。"""
     config = load_config()
     context = AppContext.create(config)
+    # V2：启动时检测跨天（归档昨天/初始化今天），不丢数据；关闭期间跨天也在此恢复
+    context.day_manager.ensure_today()
 
     app = QApplication(sys.argv)
     app.setApplicationName(config.app.name)

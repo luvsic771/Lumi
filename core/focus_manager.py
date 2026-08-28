@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.database import session_scope
@@ -94,4 +95,15 @@ class FocusManager:
         """最近专注记录（按开始时间倒序）。"""
         with session_scope(self._factory) as session:
             records = session.query(Focus).order_by(Focus.start_at.desc()).limit(limit).all()
+            return list(records)
+
+    def records_by_date(self, date: str) -> list[Focus]:
+        """按日查询专注记录（date 为 "YYYY-MM-DD"，按开始时间倒序）。"""
+        with session_scope(self._factory) as session:
+            records = (
+                session.query(Focus)
+                .filter(func.date(Focus.start_at) == date)
+                .order_by(Focus.start_at.desc())
+                .all()
+            )
             return list(records)

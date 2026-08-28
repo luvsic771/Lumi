@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from core.database import create_db_engine, create_session_factory, init_db
+from core.goal_manager import GoalManager
 from core.models import TaskStatus
 from core.task_manager import TaskManager
 
@@ -14,6 +15,16 @@ def manager(tmp_path):
     init_db(engine)
     factory = create_session_factory(engine)
     yield TaskManager(factory)
+    engine.dispose()
+
+
+@pytest.fixture()
+def managers(tmp_path):
+    """同一临时库上的 任务 + 目标 双服务（验证 goal_id 关联）。"""
+    engine = create_db_engine(tmp_path / "test.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    yield TaskManager(factory), GoalManager(factory)
     engine.dispose()
 
 
@@ -133,3 +144,90 @@ def test_persist_across_manager_instances(tmp_path):
     assert len(fetched) == 1
     assert fetched[0].title == "重启后仍在"
     engine.dispose()
+
+
+# ---- V2 扩展：date / tags / goal_id ----
+def test_create_with_date_tags_goal(managers):
+    """创建时指定归属日 / 标签 / 目标，且默认值正确。"""
+    task_mgr, goal_mgr = managers
+    goal = goal_mgr.create(name="学习目标")
+    task = task_mgr.create(title="带属性", date="2026-01-01", tags="学习,重要", goal_id=goal.id)
+    fetched = task_mgr.get(task.id)
+    assert fetched.date == "2026-01-01"
+    assert fetched.tags == "学习,重要"
+    assert fetched.goal_id == goal.id
+
+
+def test_create_defaults_to_today(manager):
+    """未指定 date 时默认今天；tags 默认空串。"""
+    from datetime import datetime
+
+    task = manager.create(title="默认日期")
+    fetched = manager.get(task.id)
+    assert fetched.date == datetime.now().strftime("%Y-%m-%d")
+    assert fetched.tags == ""
+
+
+def test_list_filters_v2(managers):
+    """date / tags / goal_id 组合过滤。"""
+    task_mgr, goal_mgr = managers
+    goal_a = goal_mgr.create(name="目标A")
+    goal_b = goal_mgr.create(name="目标B")
+    task_mgr.create(title="A", date="2026-01-01", tags="学习")
+    task_mgr.create(title="B", date="2026-01-02", tags="工作,重要", goal_id=goal_a.id)
+    task_mgr.create(title="C", date="2026-01-01", tags="生活", goal_id=goal_a.id)
+    task_mgr.create(title="D", date="2026-01-01", tags="学习", goal_id=goal_b.id)
+
+    assert len(task_mgr.list(date="2026-01-01")) == 3
+    assert len(task_mgr.list(tags="工作")) == 1
+    assert len(task_mgr.list(goal_id=goal_a.id)) == 2
+    assert len(task_mgr.list(date="2026-01-01", goal_id=goal_a.id)) == 1
+
+
+def test_list_by_date_and_today(manager):
+    """按日查询与今日任务。"""
+    manager.create(title="今日任务", date="2099-12-12")
+    manager.create(title="昨日任务", date="1999-01-01")
+    assert len(manager.list_by_date("2099-12-12")) == 1
+    assert len(manager.list_by_date("1999-01-01")) == 1
+    # list_today 只包含真实今天归属的任务（无则空）
+    assert manager.list_today() == []
+
+
+def test_list_history_dates(manager):
+    """历史日期倒序，仅过去日期且去重。"""
+    from datetime import datetime, timedelta
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    d1 = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    d2 = (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d")
+    manager.create(title="前日", date=d2)
+    manager.create(title="昨日A", date=d1)
+    manager.create(title="昨日B", date=d1)
+    manager.create(title="今日", date=today)
+
+    assert manager.list_history_dates() == [d1, d2]
+
+
+def test_carry_forward_task(manager):
+    """顺延：复制为新今日任务，原任务保留。"""
+    original = manager.create(title="顺延任务", date="2025-01-01", tags="重要")
+    new_task = manager.carry_forward(original.id)
+
+    assert new_task.id != original.id
+    assert new_task.title == "顺延任务"
+    assert new_task.status == TaskStatus.PENDING
+    assert manager.get(original.id) is not None
+    assert manager.get(original.id).date == "2025-01-01"
+
+
+def test_update_fields_v2(managers):
+    """update 白名单支持 date / tags / goal_id。"""
+    task_mgr, goal_mgr = managers
+    goal = goal_mgr.create(name="关联目标")
+    task = task_mgr.create(title="改属性", date="2025-01-01")
+    task_mgr.update(task.id, date="2026-06-06", tags="新标签", goal_id=goal.id, bogus="x")
+    fetched = task_mgr.get(task.id)
+    assert fetched.date == "2026-06-06"
+    assert fetched.tags == "新标签"
+    assert fetched.goal_id == goal.id

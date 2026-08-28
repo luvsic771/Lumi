@@ -14,7 +14,7 @@ import copy
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import yaml
 
@@ -34,6 +34,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "always_on_top": False,
         "tray_enabled": True,
         "show_pet": True,
+        "last_active_date": None,
     },
     "database": {
         "path": "database/assistant.db",
@@ -42,6 +43,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "scan_interval_seconds": 15,
         "sound_enabled": True,
         "default_offset_minutes": 0,
+    },
+    "pomodoro": {
+        "focus_min": 25,
+        "short_break_min": 5,
+        "long_break_min": 15,
+        "long_break_interval": 4,
     },
     "ai": {
         "provider": "deepseek",
@@ -62,6 +69,8 @@ class AppConfig:
     always_on_top: bool = False
     tray_enabled: bool = True
     show_pet: bool = True  # 启动时显示猫咪 AI 桌宠
+    # 内部字段：上次活跃日（DayManager 读写，设置页不展示）
+    last_active_date: Optional[str] = None
 
 
 @dataclass
@@ -90,6 +99,16 @@ class ReminderConfig:
 
 
 @dataclass
+class PomodoroConfig:
+    """番茄钟设置（PomodoroView 读写）。"""
+
+    focus_min: int = 25            # 专注时长（分）
+    short_break_min: int = 5       # 短休息（分）
+    long_break_min: int = 15       # 长休息（分）
+    long_break_interval: int = 4   # 每 N 个番茄后长休
+
+
+@dataclass
 class AIConfig:
     """AI 接口配置（Phase 2 启用）。"""
 
@@ -106,6 +125,7 @@ class Config:
     app: AppConfig = field(default_factory=AppConfig)
     database: DatabaseConfig = field(default_factory=DatabaseConfig)
     reminder: ReminderConfig = field(default_factory=ReminderConfig)
+    pomodoro: PomodoroConfig = field(default_factory=PomodoroConfig)
     ai: AIConfig = field(default_factory=AIConfig)
 
 
@@ -153,6 +173,7 @@ def load_config(path: Path | str | None = None) -> Config:
         app=_bind_section(AppConfig, merged.get("app")),
         database=_bind_section(DatabaseConfig, merged.get("database")),
         reminder=_bind_section(ReminderConfig, merged.get("reminder")),
+        pomodoro=_bind_section(PomodoroConfig, merged.get("pomodoro")),
         ai=_bind_section(AIConfig, merged.get("ai")),
     )
 

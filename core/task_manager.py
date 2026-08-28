@@ -12,15 +12,46 @@ from typing import Iterable
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from core.models import Task, TaskStatus
+from core.models import Task, TaskStatus, _today_str
 
 # 允许通过 update() 修改的字段白名单
 _UPDATABLE_FIELDS = frozenset(
-    {"title", "content", "category", "priority", "status", "due_at", "remind_at", "reminded"}
+    {"title", "content", "category", "priority", "status", "due_at", "remind_at",
+     "reminded", "date", "tags", "goal_id"}
 )
 
 DEFAULT_CATEGORY = "默认"
 CATEGORY_PRESETS = ("默认", "工作", "学习", "生活", "健身")
+
+
+def clone_task_for_today(factory: sessionmaker[Session], task_id: int) -> Task:
+    """把指定任务复制为今日新任务（供顺延），原任务保留。
+
+    公共助手：TaskManager.carry_forward 与 DayManager.carry_forward 均复用此逻辑，
+    保证二处顺延行为一致。新任务清空 due_at/remind_at/reminded，状态重置为待办。
+    """
+    from core.database import session_scope
+
+    with session_scope(factory) as session:
+        task = session.get(Task, task_id)
+        if task is None:
+            raise ValueError(f"任务不存在: id={task_id}")
+        new_task = Task(
+            title=task.title,
+            content=task.content,
+            category=task.category,
+            priority=task.priority,
+            status=TaskStatus.PENDING,
+            date=_today_str(),
+            tags=task.tags,
+            goal_id=task.goal_id,
+            due_at=None,
+            remind_at=None,
+            reminded=False,
+        )
+        session.add(new_task)
+        session.flush()
+        return new_task
 
 
 class TaskManager:
@@ -38,8 +69,16 @@ class TaskManager:
         priority: int = 2,
         due_at: datetime | None = None,
         remind_at: datetime | None = None,
+        date: str | None = None,
+        tags: str = "",
+        goal_id: int | None = None,
     ) -> Task:
-        """创建任务（标题必填）。"""
+        """创建任务（标题必填）。
+
+        :param date: 归属日 "YYYY-MM-DD"，默认今天
+        :param tags: 逗号分隔标签，默认空
+        :param goal_id: 关联目标 id，默认 None
+        """
         if not title or not title.strip():
             raise ValueError("任务标题不能为空")
         with self._session() as session:
@@ -50,6 +89,9 @@ class TaskManager:
                 priority=priority,
                 due_at=due_at,
                 remind_at=remind_at,
+                date=date or _today_str(),
+                tags=tags or "",
+                goal_id=goal_id,
             )
             session.add(task)
             session.flush()
@@ -65,12 +107,18 @@ class TaskManager:
         status: TaskStatus | None = None,
         category: str | None = None,
         keyword: str | None = None,
+        date: str | None = None,
+        tags: str | None = None,
+        goal_id: int | None = None,
     ) -> list[Task]:
         """查询任务列表，默认按创建时间倒序。
 
         :param status: 按状态过滤；None 表示全部（含已完成）
         :param category: 按分类过滤
         :param keyword: 标题/内容模糊匹配
+        :param date: 按归属日过滤 "YYYY-MM-DD"
+        :param tags: 标签包含匹配（LIKE，命中任意含该子串的标签串）
+        :param goal_id: 按关联目标 id 过滤
         """
         with self._session() as session:
             query = session.query(Task)
@@ -83,8 +131,46 @@ class TaskManager:
                 query = query.filter(
                     Task.title.like(like) | Task.content.like(like)
                 )
+            if date:
+                query = query.filter(Task.date == date)
+            if tags:
+                query = query.filter(Task.tags.like(f"%{tags}%"))
+            if goal_id is not None:
+                query = query.filter(Task.goal_id == goal_id)
             tasks = query.order_by(Task.created_at.desc()).all()
             return list(tasks)
+
+    def list_by_date(self, date: str) -> list[Task]:
+        """查询指定归属日的全部任务（含已完成），按创建时间倒序。"""
+        with self._session() as session:
+            tasks = (
+                session.query(Task)
+                .filter(Task.date == date)
+                .order_by(Task.created_at.desc())
+                .all()
+            )
+            return list(tasks)
+
+    def list_today(self) -> list[Task]:
+        """今日任务 = date == 今天。"""
+        return self.list_by_date(_today_str())
+
+    def list_history_dates(self, limit: int = 30) -> list[str]:
+        """有任务的过去日期（date < 今天），倒序，用于历史 Tab。
+
+        :param limit: 最多返回的日期数
+        """
+        today = _today_str()
+        with self._session() as session:
+            rows = (
+                session.query(Task.date)
+                .filter(Task.date < today)
+                .distinct()
+                .order_by(Task.date.desc())
+                .limit(max(1, limit))
+                .all()
+            )
+            return [r[0] for r in rows]
 
     def list_active(self) -> list[Task]:
         """未完成的任务（待办 + 进行中）。"""
@@ -140,6 +226,13 @@ class TaskManager:
     def reopen(self, task_id: int) -> Task:
         """重新打开（回到待办）。"""
         return self.set_status(task_id, TaskStatus.PENDING)
+
+    def carry_forward(self, task_id: int) -> Task:
+        """把指定任务复制为今日新任务（原任务保留），返回新任务。
+
+        供手动/Agent 顺延；与 DayManager.carry_forward 行为一致。
+        """
+        return clone_task_for_today(self._factory, task_id)
 
     def delete(self, task_id: int) -> None:
         """物理删除任务。"""
