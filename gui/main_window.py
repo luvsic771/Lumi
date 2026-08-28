@@ -271,6 +271,7 @@ class MainWindow(QMainWindow):
             self.task_manager,
             self.focus_manager,
             self.note_manager,
+            config=self.context.config,
         )
         self.stack.addWidget(self.today_view)     # 0: 今日
         self.stack.addWidget(self.task_view)      # 1: 任务

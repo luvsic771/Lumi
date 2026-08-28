@@ -228,3 +228,38 @@ def test_reload_is_idempotent(qt_app):
     assert view.today_list.count() == 2
     assert view.goal_container.count() >= 0
     view.deleteLater()
+
+
+def test_layout_customization_modules(qt_app):
+    """布局自定义：config.today.modules 决定渲染哪些模块（隐藏则不创建控件）。"""
+    from core.config import Config, TodayConfig
+
+    view = TodayView(
+        FakeGoalManager({}),
+        FakeDayManager(TODAY),
+        FakeTaskManager([FakeTask("任务")]),
+        FakeFocusManager(),
+        FakeNoteManager([]),
+        config=Config(today=TodayConfig(modules=["tasks"])),
+    )
+    assert hasattr(view, "today_list")       # 显示模块
+    assert not hasattr(view, "done_label")   # 统计卡隐藏
+    assert not hasattr(view, "note_list")    # 便签隐藏
+    assert not hasattr(view, "focus_ring")   # 专注隐藏
+    assert view._modules == ["tasks"]
+    view.deleteLater()
+
+
+def test_layout_dialog_selected_modules(qt_app):
+    """布局对话框按勾选返回模块列表（标准顺序）。"""
+    from gui.today_view import _TodayLayoutDialog
+
+    dlg = _TodayLayoutDialog(None, ["tasks", "tip"])
+    dlg._checks["tasks"].setChecked(True)
+    dlg._checks["goals"].setChecked(True)
+    dlg._checks["tip"].setChecked(False)
+    mods = dlg.selected_modules()
+    assert "tasks" in mods and "goals" in mods
+    assert "tip" not in mods
+    # 保持标准顺序
+    assert mods.index("tasks") < mods.index("goals")

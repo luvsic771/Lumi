@@ -56,6 +56,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "api_key": "",
         "model": "deepseek-chat",
     },
+    "today": {
+        "modules": ["stats", "tasks", "highlights", "goals", "focus", "notes", "plan", "tip"],
+    },
 }
 
 
@@ -118,6 +121,19 @@ class AIConfig:
     model: str = "deepseek-chat"
 
 
+# 今日页可自定义的模块 id（与 TodayView 渲染一一对应）
+DEFAULT_TODAY_MODULES = (
+    "stats", "tasks", "highlights", "goals", "focus", "notes", "plan", "tip",
+)
+
+
+@dataclass
+class TodayConfig:
+    """今日页布局配置（TodayView 读写）。"""
+
+    modules: list[str] = field(default_factory=lambda: list(DEFAULT_TODAY_MODULES))
+
+
 @dataclass
 class Config:
     """全局配置根对象。"""
@@ -127,6 +143,7 @@ class Config:
     reminder: ReminderConfig = field(default_factory=ReminderConfig)
     pomodoro: PomodoroConfig = field(default_factory=PomodoroConfig)
     ai: AIConfig = field(default_factory=AIConfig)
+    today: TodayConfig = field(default_factory=TodayConfig)
 
 
 def _deep_merge(base: dict, override: dict) -> dict:
@@ -175,6 +192,7 @@ def load_config(path: Path | str | None = None) -> Config:
         reminder=_bind_section(ReminderConfig, merged.get("reminder")),
         pomodoro=_bind_section(PomodoroConfig, merged.get("pomodoro")),
         ai=_bind_section(AIConfig, merged.get("ai")),
+        today=_bind_section(TodayConfig, merged.get("today")),
     )
 
 

@@ -17,6 +17,8 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
+    QDialog,
+    QDialogButtonBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -29,12 +31,25 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.config import DEFAULT_TODAY_MODULES
 from gui._compat import is_task_active, is_task_completed
 
 # 星期中文映射
 _WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 PRIORITY_LABELS = {1: "高", 2: "中", 3: "低"}
 PRIORITY_OBJECT_NAMES = {1: "PrioHigh", 2: "PrioMed", 3: "PrioLow"}
+
+# 今日页可自定义模块的中文标签（与 DEFAULT_TODAY_MODULES 一一对应）
+TODAY_MODULE_LABELS = {
+    "stats": "统计卡片（完成/专注/番茄/重点/连续）",
+    "tasks": "今日任务",
+    "highlights": "今日重点",
+    "goals": "当前目标",
+    "focus": "当前专注",
+    "notes": "今日便签",
+    "plan": "今日计划",
+    "tip": "底部小贴士",
+}
 
 # 数据卡：{名称, 图标, 顶边/图标强调色}
 _STAT_CARD_DEFS = (
@@ -140,6 +155,41 @@ class TodayTaskRow(QFrame):
         )
 
 
+class _TodayLayoutDialog(QDialog):
+    """今日页布局自定义：勾选要显示的模块。"""
+
+    def __init__(self, parent, modules: list[str]) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("自定义今日页布局")
+        self.setMinimumWidth(320)
+        self._checks: dict[str, QCheckBox] = {}
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(6)
+        hint = QLabel("勾选要在「今日」页显示的模块，取消即隐藏：")
+        hint.setObjectName("PageHint")
+        layout.addWidget(hint)
+        for mod in DEFAULT_TODAY_MODULES:
+            cb = QCheckBox(TODAY_MODULE_LABELS.get(mod, mod))
+            cb.setObjectName("SettingCheck")
+            cb.setChecked(mod in modules)
+            self._checks[mod] = cb
+            layout.addWidget(cb)
+
+        box = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        box.button(QDialogButtonBox.StandardButton.Ok).setText("保存")
+        box.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+        box.accepted.connect(self.accept)
+        box.rejected.connect(self.reject)
+        layout.addWidget(box)
+
+    def selected_modules(self) -> list[str]:
+        """按标准顺序返回勾选模块。"""
+        return [m for m in DEFAULT_TODAY_MODULES if self._checks[m].isChecked()]
+
+
 class TodayView(QWidget):
     """今日工作台面板。"""
 
@@ -150,6 +200,7 @@ class TodayView(QWidget):
         task_manager,
         focus_manager,
         note_manager,
+        config=None,   # noqa: ANN001  # Config（可选；提供时支持布局自定义持久化）
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -158,6 +209,12 @@ class TodayView(QWidget):
         self.task_manager = task_manager
         self.focus_manager = focus_manager
         self.note_manager = note_manager
+        self.config = config
+        # 今日页显示的模块（布局自定义）
+        if config is not None and getattr(config, "today", None) is not None:
+            self._modules = list(getattr(config.today, "modules", None) or DEFAULT_TODAY_MODULES)
+        else:
+            self._modules = list(DEFAULT_TODAY_MODULES)
         self._build_ui()
         self.reload()
 
@@ -183,8 +240,8 @@ class TodayView(QWidget):
         self.refresh_btn = QPushButton("自定义布局")
         self.refresh_btn.setObjectName("PopupButton")
         self.refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.refresh_btn.clicked.connect(self.reload)
-        self.refresh_btn.setToolTip("刷新今日工作台")
+        self.refresh_btn.clicked.connect(self._open_layout_dialog)
+        self.refresh_btn.setToolTip("自定义今日页布局（勾选要显示的模块）")
         greet_row.addWidget(self.refresh_btn)
         outer.addLayout(greet_row)
 
@@ -372,12 +429,15 @@ class TodayView(QWidget):
             return str(d)
 
     def reload(self) -> None:
+        """按当前模块配置重建今日工作台（布局自定义生效）。"""
         self._clear(self.cards_layout)
+        modules = set(self._modules)
 
         # 统计卡行
-        self._build_stat_cards(self.cards_layout)
+        if "stats" in modules:
+            self._build_stat_cards(self.cards_layout)
 
-        # 双列网格
+        # 双列网格（按模块显隐）
         grid = QHBoxLayout()
         grid.setSpacing(14)
         left = QVBoxLayout()
@@ -385,63 +445,86 @@ class TodayView(QWidget):
         right = QVBoxLayout()
         right.setSpacing(14)
 
-        # 左：今日任务
-        card, cl = self._make_card("✅ 今日任务")
-        left.addWidget(card)
-        self._build_task_card(cl)
-        # 左：今日重点
-        card, cl = self._make_card("⭐ 今日重点")
-        left.addWidget(card)
-        self._build_priority_card(cl)
-        # 左：当前目标
-        card, cl = self._make_card("🎯 当前目标")
-        left.addWidget(card)
-        self._build_goal_card(cl)
+        if "tasks" in modules:
+            card, cl = self._make_card("✅ 今日任务")
+            left.addWidget(card)
+            self._build_task_card(cl)
+        if "highlights" in modules:
+            card, cl = self._make_card("⭐ 今日重点")
+            left.addWidget(card)
+            self._build_priority_card(cl)
+        if "goals" in modules:
+            card, cl = self._make_card("🎯 当前目标")
+            left.addWidget(card)
+            self._build_goal_card(cl)
 
-        # 右：当前专注
-        card, cl = self._make_card("🎯 当前专注")
-        right.addWidget(card)
-        self._build_focus_card(cl)
-        # 右：今日便签
-        card, cl = self._make_card("📝 今日便签")
-        right.addWidget(card)
-        self._build_note_card(cl)
-        # 右：今日计划（AI 推荐，阶段 A 用今日定时任务时间轴）
-        card, cl = self._make_card("🧭 今日计划 (AI 推荐)")
-        right.addWidget(card)
-        self._plan_container = cl
+        if "focus" in modules:
+            card, cl = self._make_card("🎯 当前专注")
+            right.addWidget(card)
+            self._build_focus_card(cl)
+        if "notes" in modules:
+            card, cl = self._make_card("📝 今日便签")
+            right.addWidget(card)
+            self._build_note_card(cl)
+        if "plan" in modules:
+            card, cl = self._make_card("🧭 今日计划 (AI 推荐)")
+            right.addWidget(card)
+            self._plan_container = cl
 
-        grid.addLayout(left, 5)
-        grid.addLayout(right, 4)
-        self.cards_layout.addLayout(grid)
+        if left.count() or right.count():
+            if left.count():
+                grid.addLayout(left, 5)
+            if right.count():
+                grid.addLayout(right, 4)
+            self.cards_layout.addLayout(grid)
 
-        # 底部小贴士
-        tip = QFrame()
-        tip.setObjectName("TipBar")
-        tip_layout = QHBoxLayout(tip)
-        tip_layout.setContentsMargins(16, 10, 16, 10)
-        ic = QLabel("🐱")
-        tip_layout.addWidget(ic)
-        tip_label = QLabel("小贴士：专注是通往高效的桥梁，保持节奏，你会越来越好！ 💜")
-        tip_label.setObjectName("TipText")
-        tip_layout.addWidget(tip_label)
-        tip_layout.addStretch(1)
-        close = QPushButton("✕")
-        close.setObjectName("TitleBarButton")
-        close.setCursor(Qt.CursorShape.PointingHandCursor)
-        close.clicked.connect(lambda: tip.hide())
-        tip_layout.addWidget(close)
-        self.cards_layout.addWidget(tip)
+        # 底部小贴士（可关闭/可隐藏）
+        if "tip" in modules:
+            tip = QFrame()
+            tip.setObjectName("TipBar")
+            tip_layout = QHBoxLayout(tip)
+            tip_layout.setContentsMargins(16, 10, 16, 10)
+            ic = QLabel("🐱")
+            tip_layout.addWidget(ic)
+            tip_label = QLabel("小贴士：专注是通往高效的桥梁，保持节奏，你会越来越好！ 💜")
+            tip_label.setObjectName("TipText")
+            tip_layout.addWidget(tip_label)
+            tip_layout.addStretch(1)
+            close = QPushButton("✕")
+            close.setObjectName("TitleBarButton")
+            close.setCursor(Qt.CursorShape.PointingHandCursor)
+            close.clicked.connect(lambda: tip.hide())
+            tip_layout.addWidget(close)
+            self.cards_layout.addWidget(tip)
 
         self.cards_layout.addStretch(1)
 
-        self._load_tasks()
-        self._load_priority()
-        self._load_focus()
-        self._load_notes()
-        self._load_goals()
-        self._load_plan()
+        # 数据加载（仅加载已显示模块；统计标签用 getattr 保护）
+        if "tasks" in modules or "stats" in modules:
+            self._load_tasks()
+        if "highlights" in modules:
+            self._load_priority()
+        if "focus" in modules:
+            self._load_focus()
+        if "notes" in modules:
+            self._load_notes()
+        if "goals" in modules:
+            self._load_goals()
+        if "plan" in modules:
+            self._load_plan()
         self._load_truncated_stat_labels()
+
+    def _open_layout_dialog(self) -> None:
+        """打开布局自定义对话框：勾选模块 → 保存 config → 重建页面。"""
+        dlg = _TodayLayoutDialog(self, self._modules)
+        if dlg.exec():
+            self._modules = dlg.selected_modules()
+            if self.config is not None:
+                self.config.today.modules = list(self._modules)
+                from core.config import save_config
+
+                save_config(self.config, sections=("today",))
+            self.reload()
 
     def _today_tasks(self) -> list:
         try:
@@ -458,10 +541,18 @@ class TodayView(QWidget):
         done = sum(1 for t in tasks if is_task_completed(t))
         total = len(tasks)
         rate = int(done / total * 100) if total else 0
-        self.done_label.setText(str(done))
-        self.total_label.setText(str(total))
-        self.rate_label.setText(f"{rate}%")
-        self.progress_bar.setValue(rate)
+        done_lbl = getattr(self, "done_label", None)
+        if done_lbl is not None:
+            done_lbl.setText(str(done))
+        total_lbl = getattr(self, "total_label", None)
+        if total_lbl is not None:
+            total_lbl.setText(str(total))
+        rate_lbl = getattr(self, "rate_label", None)
+        if rate_lbl is not None:
+            rate_lbl.setText(f"{rate}%")
+        bar = getattr(self, "progress_bar", None)
+        if bar is not None:
+            bar.setValue(rate)
         for task in tasks:
             item = QListWidgetItem()
             row = TodayTaskRow(task)
@@ -482,7 +573,9 @@ class TodayView(QWidget):
                 item.setSizeHint(row.sizeHint())
                 self.priority_list.addItem(item)
                 self.priority_list.setItemWidget(item, row)
-        self.prio_count_label.setText(f"{count} 个")
+        prio_lbl = getattr(self, "prio_count_label", None)
+        if prio_lbl is not None:
+            prio_lbl.setText(f"{count} 个")
 
     def _load_focus(self) -> None:
         try:
@@ -491,14 +584,26 @@ class TodayView(QWidget):
             stats = {}
         minutes = stats.get("minutes", 0)
         count = stats.get("count", 0)
-        self.focus_time_label.setText(self._fmt_minutes(minutes))
-        self.pomo_count_label.setText(f"{count} 次")
-        self.focus_minutes_label.setText(f"今日专注 {minutes} 分钟 · {count} 次")
+        focus_time_lbl = getattr(self, "focus_time_label", None)
+        if focus_time_lbl is not None:
+            focus_time_lbl.setText(self._fmt_minutes(minutes))
+        pomo_lbl = getattr(self, "pomo_count_label", None)
+        if pomo_lbl is not None:
+            pomo_lbl.setText(f"{count} 次")
+        focus_min_lbl = getattr(self, "focus_minutes_label", None)
+        if focus_min_lbl is not None:
+            focus_min_lbl.setText(f"今日专注 {minutes} 分钟 · {count} 次")
         state = self._focus_state_text()
-        self.focus_state_label.setText(state)
-        self.pomo_state_label.setText(state)
+        focus_state_lbl = getattr(self, "focus_state_label", None)
+        if focus_state_lbl is not None:
+            focus_state_lbl.setText(state)
+        pomo_state_lbl = getattr(self, "pomo_state_label", None)
+        if pomo_state_lbl is not None:
+            pomo_state_lbl.setText(state)
         remain = self._focus_remaining_text()
-        self.focus_remaining_label.setText(f"剩余 {remain}" if remain != "—" else "剩余 —")
+        focus_remain_lbl = getattr(self, "focus_remaining_label", None)
+        if focus_remain_lbl is not None:
+            focus_remain_lbl.setText(f"剩余 {remain}" if remain != "—" else "剩余 —")
 
     @staticmethod
     def _fmt_minutes(minutes: int) -> str:

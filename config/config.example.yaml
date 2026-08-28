@@ -26,6 +26,12 @@ pomodoro:
   long_break_min: 15        # 长休息（分钟）
   long_break_interval: 4    # 每 N 个番茄后进入长休息
 
+# ---- V2：今日页布局（可自定义显隐模块） ----
+today:
+  modules: [stats, tasks, highlights, goals, focus, notes, plan, tip]
+  # 可选模块：stats(统计卡片) tasks(今日任务) highlights(今日重点)
+  #          goals(当前目标) focus(当前专注) notes(今日便签) plan(今日计划) tip(小贴士)
+
 # ---- Phase 2 预留：AI 配置 ----
 ai:
   provider: deepseek            # deepseek / openai
