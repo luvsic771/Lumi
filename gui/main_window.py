@@ -256,7 +256,7 @@ class MainWindow(QMainWindow):
             memory=self.context.memory,
         )
         self.note_panel = NotePanel(self.note_manager)
-        self.task_view = TaskView(self.task_manager)
+        self.task_view = TaskView(self.task_manager, self.goal_manager)
         self.pomodoro_view = PomodoroView(
             self.focus_manager, self.task_manager, config=self.context.config
         )

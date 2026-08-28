@@ -814,7 +814,7 @@ class TodayView(QWidget):
         """添加重点：新建高优先级今日任务（复用任务对话框，不新建数据结构）。"""
         from gui.task_dialog import TaskDialog
 
-        dialog = TaskDialog(self)
+        dialog = TaskDialog(self, goal_manager=self.goal_manager)
         if dialog.exec():
             data = dialog.get_data()
             try:
@@ -835,7 +835,7 @@ class TodayView(QWidget):
             return
         if task is None:
             return
-        dialog = TaskDialog(self, task)
+        dialog = TaskDialog(self, task, goal_manager=self.goal_manager)
         if dialog.exec():
             data = dialog.get_data()
             try:

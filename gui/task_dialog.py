@@ -32,11 +32,20 @@ PRIORITY_OPTIONS = (("高", 1), ("中", 2), ("低", 3))
 
 
 class TaskDialog(QDialog):
-    """新建（task=None）或编辑（task=对象）任务。"""
+    """新建（task=None）或编辑（task=对象）任务。
 
-    def __init__(self, parent: QWidget | None = None, task: Task | None = None) -> None:
+    goal_manager 可选：提供时展示「关联目标」下拉（V2.1 规划自动进度数据来源）。
+    """
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        task: Task | None = None,
+        goal_manager=None,  # noqa: ANN001  # GoalManager（可选）
+    ) -> None:
         super().__init__(parent)
         self.task = task
+        self.goal_manager = goal_manager
         self.setWindowTitle("编辑任务" if task else "新建任务")
         self.setMinimumWidth(440)
         self._build_ui()
@@ -93,6 +102,18 @@ class TaskDialog(QDialog):
         remind_row.addWidget(self.remind_edit, 1)
         form.addRow("提醒", remind_row)
 
+        # 关联目标（V2.1）：把任务挂到年/月/周目标，规划自动进度按完成率计算
+        self.goal_combo = QComboBox()
+        self.goal_combo.addItem("不关联", None)
+        if self.goal_manager is not None:
+            try:
+                for g in self.goal_manager.list():
+                    gtype = getattr(g, "type", "week")
+                    self.goal_combo.addItem(f"[{gtype}] {getattr(g, 'name', '')}", g.id)
+            except Exception:  # noqa: BLE001  # 假 service 缺省
+                pass
+        form.addRow("关联目标", self.goal_combo)
+
         layout = QVBoxLayout(self)
         layout.addLayout(form)
 
@@ -127,6 +148,11 @@ class TaskDialog(QDialog):
         if task.remind_at:
             self.remind_check.setChecked(True)
             self.remind_edit.setDateTime(task.remind_at)
+        gid = getattr(task, "goal_id", None)
+        if gid is not None:
+            gi = self.goal_combo.findData(gid)
+            if gi >= 0:
+                self.goal_combo.setCurrentIndex(gi)
 
     # ---- 校验与取值 ----
     def _on_accept(self) -> None:
@@ -145,4 +171,5 @@ class TaskDialog(QDialog):
             "priority": priority,
             "due_at": self.due_edit.dateTime().toPython() if self.due_check.isChecked() else None,
             "remind_at": self.remind_edit.dateTime().toPython() if self.remind_check.isChecked() else None,
+            "goal_id": self.goal_combo.currentData(),  # None=不关联
         }

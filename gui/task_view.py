@@ -123,9 +123,15 @@ class TaskListItem(QFrame):
 class TaskView(QWidget):
     """任务管理面板（主窗口「任务」页）。"""
 
-    def __init__(self, manager: TaskManager, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        manager: TaskManager,
+        goal_manager=None,  # noqa: ANN001  # GoalManager（关联目标下拉用）
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self.manager = manager
+        self.goal_manager = goal_manager
         self._build_ui()
         self.reload()
 
@@ -292,7 +298,7 @@ class TaskView(QWidget):
         self.reload()
 
     def _new_task(self) -> None:
-        dialog = TaskDialog(self)
+        dialog = TaskDialog(self, goal_manager=self.goal_manager)
         if dialog.exec():
             self.manager.create(**dialog.get_data())
             self.reload()
@@ -302,7 +308,7 @@ class TaskView(QWidget):
         if task is None:
             self.reload()
             return
-        dialog = TaskDialog(self, task)
+        dialog = TaskDialog(self, task, goal_manager=self.goal_manager)
         if dialog.exec():
             self.manager.update(task_id, **dialog.get_data())
             self.reload()
