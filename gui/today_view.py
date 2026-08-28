@@ -1,22 +1,20 @@
 """今日视图：每日工作台（主窗口「🏠 今日」页）。
 
-聚合展示当日数据，全部由传入的 service 对象驱动：
+参考主流 AI 桌面助手视觉，重排为：
+- 问候头（问候语 + 日期）；
+- 统计卡行（今日完成/专注时间/番茄钟/今日重点/连续使用）；
+- 双列网格（左：今日任务 + 今日重点 + 当前目标；右：当前专注 + 今日便签 + 今日计划）；
+- 底部小贴士横幅。
 
-- 当前日期（``DayManager.today()``）；
-- 今日任务列表（``TaskManager.list_today()``）与完成率；
-- 今日重点（priority=1 的未完成任务）；
-- 番茄钟状态与今日专注分钟（``FocusManager.today_stats()``）；
-- 今日便签（``NoteManager.list_active()`` 按创建日过滤）；
-- 进行中目标进度（``GoalManager.tree()``）。
-
-与真实 DB / 模型解耦：只调用契约中声明的方法，任务状态用字符串值判断，
-便于用最小假 service 独立测试（见 tests/test_today_view.py）。
+全部数据由传入的 service 对象驱动；与真实 DB / 模型解耦，便于用假 service 测试
+（见 tests/test_today_view.py，其中断言的控件属性名本文件均保留）。
 """
 from __future__ import annotations
 
 from datetime import date, datetime
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
@@ -36,10 +34,65 @@ from gui._compat import is_task_active, is_task_completed
 # 星期中文映射
 _WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 PRIORITY_LABELS = {1: "高", 2: "中", 3: "低"}
+PRIORITY_OBJECT_NAMES = {1: "PrioHigh", 2: "PrioMed", 3: "PrioLow"}
+
+# 数据卡：{名称, 图标, 顶边/图标强调色}
+_STAT_CARD_DEFS = (
+    ("done", "今日完成", "✅", "#8B5CF6"),
+    ("focus", "专注时间", "⏱", "#60A5FA"),
+    ("pomo", "番茄钟", "🍅", "#34D399"),
+    ("prio", "今日重点", "🚩", "#F87171"),
+    ("streak", "连续使用", "📅", "#FBA03C"),
+)
+
+
+class FocusRing(QWidget):
+    """大环形专注进度（自绘，紫荧光）。"""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._ratio = 0.0
+        self._text = "00:00"
+        self._caption = "聚焦中"
+        self._accent = QColor("#8B5CF6")
+        self.setFixedSize(158, 158)
+
+    def set_progress(self, ratio: float, text: str, caption: str | None = None) -> None:
+        self._ratio = max(0.0, min(1.0, ratio))
+        self._text = text
+        if caption is not None:
+            self._caption = caption
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: ANN001
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        side = min(self.width(), self.height())
+        m = 14
+        rect = self.rect().adjusted(m, m, -m, -m)
+        pw = max(8, side // 18)
+        # 背景环
+        p.setPen(QPen(QColor("#242940"), pw, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawArc(rect, 0, 360 * 16)
+        if self._ratio > 0:
+            p.setPen(QPen(self._accent, pw, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawArc(rect, 90 * 16, int(-self._ratio * 360 * 16))
+        # 中央时间
+        font = QFont("Microsoft YaHei UI", 28)
+        font.setBold(True)
+        p.setFont(font)
+        p.setPen(QColor("#EDEFF7"))
+        p.drawText(self.rect().adjusted(0, -8, 0, -8), Qt.AlignmentFlag.AlignCenter, self._text)
+        # 中央小字
+        f2 = QFont("Microsoft YaHei UI", 10)
+        p.setFont(f2)
+        p.setPen(QColor("#8A91A8"))
+        p.drawText(self.rect().adjusted(0, 24, 0, 0), Qt.AlignmentFlag.AlignCenter, self._caption)
+        p.end()
 
 
 class TodayTaskRow(QFrame):
-    """单条今日任务行：完成勾选 + 标题 + 优先级 + 标签。"""
+    """单条今日任务行：完成勾选 + 标题 + 优先级徽章 + 标签。"""
 
     toggled = Signal(int, bool)  # (task_id, completed)
 
@@ -64,10 +117,7 @@ class TodayTaskRow(QFrame):
         self.title_label = QLabel(getattr(task, "title", ""))
         self.title_label.setObjectName("TaskTitle")
         col.addWidget(self.title_label)
-
         meta_parts = [f"#{getattr(task, 'category', '默认')}"]
-        prio = getattr(task, "priority", 2)
-        meta_parts.append(f"[{PRIORITY_LABELS.get(prio, '中')}]")
         tags = getattr(task, "tags", "") or ""
         if isinstance(tags, str) and tags.strip():
             meta_parts.append(" ".join(f"#{t.strip()}" for t in tags.split(",") if t.strip()))
@@ -76,8 +126,15 @@ class TodayTaskRow(QFrame):
         col.addWidget(self.meta_label)
         layout.addLayout(col, 1)
 
+        # 优先级彩色徽章
+        prio = getattr(task, "priority", 2)
+        if prio in PRIORITY_OBJECT_NAMES:
+            badge = QLabel(PRIORITY_LABELS.get(prio, "中"))
+            badge.setObjectName(PRIORITY_OBJECT_NAMES[prio])
+            layout.addWidget(badge)
+
         self.title_label.setStyleSheet(
-            "color: #5A6178; text-decoration: line-through;"
+            "color: #5E6577; text-decoration: line-through;"
             if is_task_completed(task)
             else ""
         )
@@ -110,20 +167,28 @@ class TodayView(QWidget):
         outer.setContentsMargins(20, 12, 20, 16)
         outer.setSpacing(10)
 
-        header = QHBoxLayout()
-        title = QLabel("🏠 今日")
-        title.setObjectName("PageTitle")
-        header.addWidget(title)
-        header.addStretch(1)
-
-        self.refresh_btn = QPushButton("刷新")
+        # 问候头
+        greet = QVBoxLayout()
+        greet.setSpacing(2)
+        greeting = QLabel("早上好，Lumi 陪你高效的一天！☀️")
+        greeting.setObjectName("GreetingTitle")
+        greet.addWidget(greeting)
+        self.date_label = QLabel(self._today_text())
+        self.date_label.setObjectName("GreetingDate")
+        greet.addWidget(self.date_label)
+        # 右侧刷新
+        greet_row = QHBoxLayout()
+        greet_row.addLayout(greet)
+        greet_row.addStretch(1)
+        self.refresh_btn = QPushButton("自定义布局")
         self.refresh_btn.setObjectName("PopupButton")
         self.refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.refresh_btn.clicked.connect(self.reload)
-        header.addWidget(self.refresh_btn)
-        outer.addLayout(header)
+        self.refresh_btn.setToolTip("刷新今日工作台")
+        greet_row.addWidget(self.refresh_btn)
+        outer.addLayout(greet_row)
 
-        # 滚动容器，避免内容超出高度
+        # 滚动容器
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setObjectName("ScrollArea")
@@ -132,7 +197,7 @@ class TodayView(QWidget):
         container.setObjectName("ScrollContainer")
         self.cards_layout = QVBoxLayout(container)
         self.cards_layout.setContentsMargins(0, 0, 0, 0)
-        self.cards_layout.setSpacing(12)
+        self.cards_layout.setSpacing(14)
         self.cards_layout.addStretch(1)
         self.scroll.setWidget(container)
         outer.addWidget(self.scroll, 1)
@@ -146,105 +211,154 @@ class TodayView(QWidget):
             if w is not None:
                 w.deleteLater()
 
-    # ---- 卡片构建 ----
     def _make_card(self, title: str) -> tuple[QFrame, QVBoxLayout]:
         """创建一张圆角卡片，返回卡片与其内容布局。"""
         card = QFrame()
         card.setObjectName("Card")
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(14, 12, 14, 12)
+        card_layout.setContentsMargins(16, 14, 16, 14)
         card_layout.setSpacing(8)
         head = QLabel(title)
         head.setObjectName("CardTitle")
         card_layout.addWidget(head)
         return card, card_layout
 
-    def _build_stats_card(self, layout: QVBoxLayout) -> None:
-        """今日任务完成率卡片。"""
-        self.date_label = QLabel(self._today_text())
-        self.date_label.setObjectName("CardHint")
-        layout.addWidget(self.date_label)
-
+    # ---- 统计卡行 ----
+    def _build_stat_cards(self, layout: QVBoxLayout) -> None:
         row = QHBoxLayout()
+        row.setSpacing(10)
+        # 1) 今日完成（保留测试依赖的 done/total/rate/progress_bar）
+        card, cl = self._make_stat_card("今日完成", "✅", "#8B5CF6")
         self.done_label = QLabel("0")
-        self.done_label.setObjectName("StatValue")
-        total_wrap = QVBoxLayout()
-        total_wrap.addWidget(QLabel("已完成"))
-        total_wrap.addWidget(self.done_label)
-        row.addLayout(total_wrap)
-
-        self.total_label = QLabel("0")
-        self.total_label.setObjectName("StatValue")
-        total_wrap2 = QVBoxLayout()
-        total_wrap2.addWidget(QLabel("总数"))
-        total_wrap2.addWidget(self.total_label)
-        row.addLayout(total_wrap2)
-
+        self.done_label.setObjectName("StatCardValue")
+        cl.addWidget(self.done_label)
+        sub = QLabel("已完成 / 总数")
+        sub.setObjectName("StatCardHint")
+        cl.addWidget(sub)
         self.rate_label = QLabel("0%")
-        self.rate_label.setObjectName("StatValue")
-        rate_wrap = QVBoxLayout()
-        rate_wrap.addWidget(QLabel("完成率"))
-        rate_wrap.addWidget(self.rate_label)
-        row.addLayout(rate_wrap)
-        layout.addLayout(row)
-
+        self.rate_label.setObjectName("StatCardHint")
+        cl.addWidget(self.rate_label)
         self.progress_bar = QProgressBar()
         self.progress_bar.setObjectName("ProgressBar")
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setRange(0, 100)
-        layout.addWidget(self.progress_bar)
+        cl.addWidget(self.progress_bar)
+        self.total_label = QLabel("0")
+        self.total_label.hide()  # 保留属性名，不展示（完成率以 rate 展示）
+        row.addWidget(card)
 
+        # 2) 专注时间
+        card, cl = self._make_stat_card("专注时间", "⏱", "#60A5FA")
+        self.focus_time_label = QLabel("0m")
+        self.focus_time_label.setObjectName("StatCardValue")
+        cl.addWidget(self.focus_time_label)
+        cl.addWidget(QLabel("今日累计", objectName="StatCardHint"))
+        row.addWidget(card)
+
+        # 3) 番茄钟
+        card, cl = self._make_stat_card("番茄钟", "🍅", "#34D399")
+        self.pomo_count_label = QLabel("0 次")
+        self.pomo_count_label.setObjectName("StatCardValue")
+        cl.addWidget(self.pomo_count_label)
+        self.pomo_state_label = QLabel("空闲")
+        self.pomo_state_label.setObjectName("StatCardHint")
+        cl.addWidget(self.pomo_state_label)
+        row.addWidget(card)
+
+        # 4) 今日重点
+        card, cl = self._make_stat_card("今日重点", "🚩", "#F87171")
+        self.prio_count_label = QLabel("0 个")
+        self.prio_count_label.setObjectName("StatCardValue")
+        cl.addWidget(self.prio_count_label)
+        cl.addWidget(QLabel("待完成", objectName="StatCardHint"))
+        row.addWidget(card)
+
+        # 5) 连续使用（阶段 A：暂无真实数据源，占位）
+        card, cl = self._make_stat_card("连续使用", "📅", "#FBA03C")
+        self.streak_label = QLabel("—")
+        self.streak_label.setObjectName("StatCardValue")
+        cl.addWidget(self.streak_label)
+        cl.addWidget(QLabel("每日相伴", objectName="StatCardHint"))
+        row.addWidget(card)
+
+        layout.addLayout(row)
+
+    def _make_stat_card(self, title: str, icon: str, accent: str) -> tuple[QFrame, QVBoxLayout]:
+        card = QFrame()
+        card.setObjectName("StatCard")
+        card.setStyleSheet(
+            f"#StatCard {{ border-top: 3px solid {accent}; border-radius: 14px; }}"
+        )
+        card.setMinimumWidth(150)
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(14, 12, 14, 12)
+        cl.setSpacing(4)
+        head = QHBoxLayout()
+        ic = QLabel(icon)
+        ic.setObjectName("StatCardIcon")
+        head.addWidget(ic)
+        head.addStretch(1)
+        cl.addLayout(head)
+        t = QLabel(title)
+        t.setObjectName("StatCardTitle")
+        cl.addWidget(t)
+        return card, cl
+
+    # ---- 网格卡片 ----
     def _build_task_card(self, layout: QVBoxLayout) -> None:
-        """今日任务列表卡片。"""
         self.today_list = QListWidget()
         self.today_list.setObjectName("TaskList")
         self.today_list.setSpacing(6)
         layout.addWidget(self.today_list)
 
     def _build_priority_card(self, layout: QVBoxLayout) -> None:
-        """今日重点（高优先级未完成）卡片。"""
         self.priority_list = QListWidget()
         self.priority_list.setObjectName("TaskList")
         self.priority_list.setSpacing(6)
         layout.addWidget(self.priority_list)
 
     def _build_focus_card(self, layout: QVBoxLayout) -> None:
-        """番茄钟状态卡片。"""
+        """当前专注：大环形 + 状态 + 今日分钟。"""
+        self.focus_ring = FocusRing()
+        wrap = QHBoxLayout()
+        wrap.addStretch(1)
+        wrap.addWidget(self.focus_ring)
+        wrap.addStretch(1)
+        layout.addLayout(wrap)
         self.focus_state_label = QLabel("空闲")
         self.focus_state_label.setObjectName("CardHint")
-        self.focus_minutes_label = QLabel("0 分钟")
+        self.focus_state_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.focus_state_label)
+        self.focus_minutes_label = QLabel("今日专注 0 分钟")
         self.focus_minutes_label.setObjectName("CardHint")
-        self.focus_remaining_label = QLabel("—")
+        self.focus_minutes_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.focus_minutes_label)
+        self.focus_remaining_label = QLabel("剩余 —")
         self.focus_remaining_label.setObjectName("CardHint")
-        self._focus_label("状态", self.focus_state_label, layout)
-        self._focus_label("今日专注", self.focus_minutes_label, layout)
-        self._focus_label("当前剩余", self.focus_remaining_label, layout)
-
-    def _focus_label(self, name: str, label: QLabel, layout: QVBoxLayout) -> None:
-        row = QHBoxLayout()
-        name_lbl = QLabel(name)
-        name_lbl.setObjectName("CardHint")
-        row.addWidget(name_lbl)
-        row.addWidget(label)
-        row.addStretch(1)
-        layout.addLayout(row)
+        self.focus_remaining_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.focus_remaining_label)
 
     def _build_note_card(self, layout: QVBoxLayout) -> None:
-        """今日便签列表卡片。"""
         self.note_list = QListWidget()
         self.note_list.setObjectName("NoteList")
         self.note_list.setSpacing(6)
         layout.addWidget(self.note_list)
 
     def _build_goal_card(self, layout: QVBoxLayout) -> None:
-        """进行中目标进度卡片。"""
+        """当前目标：环形进度 + 目标列表。"""
+        self.goal_ring = FocusRing()
+        self.goal_ring.setFixedSize(120, 120)
+        wrap = QHBoxLayout()
+        wrap.addStretch(1)
+        wrap.addWidget(self.goal_ring)
+        wrap.addStretch(1)
+        layout.addLayout(wrap)
         self.goal_container = QVBoxLayout()
         self.goal_container.setSpacing(8)
         layout.addLayout(self.goal_container)
 
     # ---- 数据刷新 ----
     def _today_text(self) -> str:
-        """返回"YYYY-MM-DD 星期X"标题。"""
         try:
             d = self.day_manager.today()
         except Exception:  # noqa: BLE001  # 假 service 可能尚未实现
@@ -258,38 +372,66 @@ class TodayView(QWidget):
             return str(d)
 
     def reload(self) -> None:
-        """刷新整页数据。"""
         self._clear(self.cards_layout)
 
-        # 1) 完成率卡片
-        card, cl = self._make_card("📋 今日任务概览")
-        self.cards_layout.addWidget(card)
-        self._build_stats_card(cl)
+        # 统计卡行
+        self._build_stat_cards(self.cards_layout)
 
-        # 2) 今日任务
-        card2, cl2 = self._make_card("✅ 今日任务")
-        self.cards_layout.addWidget(card2)
-        self._build_task_card(cl2)
+        # 双列网格
+        grid = QHBoxLayout()
+        grid.setSpacing(14)
+        left = QVBoxLayout()
+        left.setSpacing(14)
+        right = QVBoxLayout()
+        right.setSpacing(14)
 
-        # 3) 今日重点
-        card3, cl3 = self._make_card("⭐ 今日重点")
-        self.cards_layout.addWidget(card3)
-        self._build_priority_card(cl3)
+        # 左：今日任务
+        card, cl = self._make_card("✅ 今日任务")
+        left.addWidget(card)
+        self._build_task_card(cl)
+        # 左：今日重点
+        card, cl = self._make_card("⭐ 今日重点")
+        left.addWidget(card)
+        self._build_priority_card(cl)
+        # 左：当前目标
+        card, cl = self._make_card("🎯 当前目标")
+        left.addWidget(card)
+        self._build_goal_card(cl)
 
-        # 4) 番茄钟
-        card4, cl4 = self._make_card("🍅 番茄钟")
-        self.cards_layout.addWidget(card4)
-        self._build_focus_card(cl4)
+        # 右：当前专注
+        card, cl = self._make_card("🎯 当前专注")
+        right.addWidget(card)
+        self._build_focus_card(cl)
+        # 右：今日便签
+        card, cl = self._make_card("📝 今日便签")
+        right.addWidget(card)
+        self._build_note_card(cl)
+        # 右：今日计划（AI 推荐，阶段 A 用今日定时任务时间轴）
+        card, cl = self._make_card("🧭 今日计划 (AI 推荐)")
+        right.addWidget(card)
+        self._plan_container = cl
 
-        # 5) 便签
-        card5, cl5 = self._make_card("📝 今日便签")
-        self.cards_layout.addWidget(card5)
-        self._build_note_card(cl5)
+        grid.addLayout(left, 5)
+        grid.addLayout(right, 4)
+        self.cards_layout.addLayout(grid)
 
-        # 6) 目标
-        card6, cl6 = self._make_card("🎯 目标进度")
-        self.cards_layout.addWidget(card6)
-        self._build_goal_card(cl6)
+        # 底部小贴士
+        tip = QFrame()
+        tip.setObjectName("TipBar")
+        tip_layout = QHBoxLayout(tip)
+        tip_layout.setContentsMargins(16, 10, 16, 10)
+        ic = QLabel("🐱")
+        tip_layout.addWidget(ic)
+        tip_label = QLabel("小贴士：专注是通往高效的桥梁，保持节奏，你会越来越好！ 💜")
+        tip_label.setObjectName("TipText")
+        tip_layout.addWidget(tip_label)
+        tip_layout.addStretch(1)
+        close = QPushButton("✕")
+        close.setObjectName("TitleBarButton")
+        close.setCursor(Qt.CursorShape.PointingHandCursor)
+        close.clicked.connect(lambda: tip.hide())
+        tip_layout.addWidget(close)
+        self.cards_layout.addWidget(tip)
 
         self.cards_layout.addStretch(1)
 
@@ -298,9 +440,10 @@ class TodayView(QWidget):
         self._load_focus()
         self._load_notes()
         self._load_goals()
+        self._load_plan()
+        self._load_truncated_stat_labels()
 
     def _today_tasks(self) -> list:
-        """获取今日任务（兼容 list_today / list(date=today)）。"""
         try:
             return list(self.task_manager.list_today())
         except Exception:  # noqa: BLE001
@@ -310,18 +453,15 @@ class TodayView(QWidget):
                 return []
 
     def _load_tasks(self) -> None:
-        """渲染今日任务列表与完成率。"""
         self.today_list.clear()
         tasks = self._today_tasks()
         done = sum(1 for t in tasks if is_task_completed(t))
         total = len(tasks)
         rate = int(done / total * 100) if total else 0
-
         self.done_label.setText(str(done))
         self.total_label.setText(str(total))
         self.rate_label.setText(f"{rate}%")
         self.progress_bar.setValue(rate)
-
         for task in tasks:
             item = QListWidgetItem()
             row = TodayTaskRow(task)
@@ -331,32 +471,41 @@ class TodayView(QWidget):
             self.today_list.setItemWidget(item, row)
 
     def _load_priority(self) -> None:
-        """渲染今日重点（priority==1 且未完成）。"""
         self.priority_list.clear()
+        count = 0
         for task in self._today_tasks():
             if getattr(task, "priority", 2) == 1 and is_task_active(task):
+                count += 1
                 item = QListWidgetItem()
                 row = TodayTaskRow(task)
                 row.toggled.connect(self._on_toggle)
                 item.setSizeHint(row.sizeHint())
                 self.priority_list.addItem(item)
                 self.priority_list.setItemWidget(item, row)
+        self.prio_count_label.setText(f"{count} 个")
 
     def _load_focus(self) -> None:
-        """渲染番茄钟状态与今日专注分钟。"""
         try:
             stats = self.focus_manager.today_stats() or {}
         except Exception:  # noqa: BLE001
             stats = {}
         minutes = stats.get("minutes", 0)
         count = stats.get("count", 0)
-        self.focus_minutes_label.setText(f"{minutes} 分钟（{count} 次）")
+        self.focus_time_label.setText(self._fmt_minutes(minutes))
+        self.pomo_count_label.setText(f"{count} 次")
+        self.focus_minutes_label.setText(f"今日专注 {minutes} 分钟 · {count} 次")
+        state = self._focus_state_text()
+        self.focus_state_label.setText(state)
+        self.pomo_state_label.setText(state)
+        remain = self._focus_remaining_text()
+        self.focus_remaining_label.setText(f"剩余 {remain}" if remain != "—" else "剩余 —")
 
-        self.focus_state_label.setText(self._focus_state_text())
-        self.focus_remaining_label.setText(self._focus_remaining_text())
+    @staticmethod
+    def _fmt_minutes(minutes: int) -> str:
+        h, m = divmod(int(minutes), 60)
+        return f"{h}h {m:02d}m" if h else f"{m}m"
 
     def _focus_state_text(self) -> str:
-        """当前番茄钟状态（空闲/专注中/暂停）。"""
         try:
             running = bool(getattr(self.focus_manager, "is_running", False))
         except Exception:  # noqa: BLE001
@@ -364,7 +513,6 @@ class TodayView(QWidget):
         return "专注中 🔥" if running else "空闲"
 
     def _focus_remaining_text(self) -> str:
-        """当前会话剩余时间（依据内部会话对象估算，无则显示 —）。"""
         cur = getattr(self.focus_manager, "_current", None) if hasattr(
             self.focus_manager, "_current"
         ) else None
@@ -382,7 +530,6 @@ class TodayView(QWidget):
             return "—"
 
     def _load_notes(self) -> None:
-        """渲染今日创建的便签。"""
         self.note_list.clear()
         today_str = str(self._today_text())[:10]
         try:
@@ -404,13 +551,7 @@ class TodayView(QWidget):
             self.note_list.addItem(item)
 
     def _load_goals(self) -> None:
-        """渲染进行中目标及其进度（按 id 去重，含子目标缩进）。"""
         self._clear(self.goal_container)
-        try:
-            tree = self.goal_manager.tree() or {}
-        except Exception:  # noqa: BLE001
-            tree = {}
-        # 收集所有进行中目标，按 id 去重，子目标缩进
         rows: list[tuple[object, bool]] = []
         seen: set[int] = set()
 
@@ -421,6 +562,10 @@ class TodayView(QWidget):
             seen.add(gid)
             rows.append((goal, indent))
 
+        try:
+            tree = self.goal_manager.tree() or {}
+        except Exception:  # noqa: BLE001
+            tree = {}
         for goal, children in tree.items():
             if getattr(goal, "status", "进行中") == "进行中":
                 add(goal, False)
@@ -432,12 +577,16 @@ class TodayView(QWidget):
             hint = QLabel("暂无进行中目标")
             hint.setObjectName("PageHint")
             self.goal_container.addWidget(hint)
-            return
-        for goal, indent in rows:
-            self.goal_container.addWidget(self._goal_row(goal, indent=indent))
+            # 无目标时环形置零
+            self.goal_ring.set_progress(0.0, "—", "目标")
+        else:
+            top = rows[0][0]
+            prog = int(getattr(top, "progress", 0) or 0)
+            self.goal_ring.set_progress(prog / 100.0, f"{prog}%", "月目标")
+            for goal, indent in rows:
+                self.goal_container.addWidget(self._goal_row(goal, indent=indent))
 
     def _goal_row(self, goal, indent: bool = False) -> QWidget:
-        """单条目标进度行（名称 + 进度条 + 进度值）。"""
         row = QWidget()
         rl = QVBoxLayout(row)
         rl.setContentsMargins(0, 2, 0, 2)
@@ -462,9 +611,40 @@ class TodayView(QWidget):
             rl.setContentsMargins(24, 2, 0, 2)
         return row
 
+    def _load_plan(self) -> None:
+        """今日计划：从今日任务中带截止时间的任务生成时间轴（阶段 A）。"""
+        self._clear(self._plan_container)
+        timed = []
+        for task in self._today_tasks():
+            due = getattr(task, "due_at", None)
+            if due is not None:
+                timed.append((due, getattr(task, "title", "")))
+        timed.sort(key=lambda x: x[0])
+        if not timed:
+            hint = QLabel("今天没有定时任务，先专注手头的事吧")
+            hint.setObjectName("PageHint")
+            self._plan_container.addWidget(hint)
+            return
+        for due, title in timed:
+            row = QHBoxLayout()
+            lbl = QLabel(due.strftime("%H:%M") if hasattr(due, "strftime") else str(due))
+            lbl.setObjectName("CardHint")
+            row.addWidget(lbl)
+            dot = QLabel("·")
+            dot.setObjectName("CardHint")
+            row.addWidget(dot)
+            t = QLabel(title)
+            t.setObjectName("TaskMeta")
+            row.addWidget(t)
+            row.addStretch(1)
+            self._plan_container.addLayout(row)
+
+    def _load_truncated_stat_labels(self) -> None:
+        """统计卡行其余数据已在上方加载；此钩子预留（避免未来缺字段报错）。"""
+        pass
+
     # ---- 交互 ----
     def _on_toggle(self, task_id: int, completed: bool) -> None:
-        """勾选任务完成/重开。"""
         try:
             if completed:
                 self.task_manager.complete(task_id)

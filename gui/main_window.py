@@ -188,26 +188,38 @@ class MainWindow(QMainWindow):
         # 左侧导航栏
         sidebar = QWidget()
         sidebar.setObjectName("SideBar")
-        sidebar.setFixedWidth(180)
+        sidebar.setFixedWidth(184)
         side_layout = QVBoxLayout(sidebar)
-        side_layout.setContentsMargins(12, 16, 12, 16)
+        side_layout.setContentsMargins(14, 18, 14, 16)
         side_layout.setSpacing(6)
 
+        # 头部：Logo + 副标题
         logo = QLabel("✦ Lumi")
-        logo.setObjectName("SideLogo")
+        logo.setObjectName("SideHeader")
         side_layout.addWidget(logo)
-        side_layout.addSpacing(12)
+        sub = QLabel("AI 桌面助手")
+        sub.setObjectName("SideHeaderSub")
+        side_layout.addWidget(sub)
+        side_layout.addSpacing(16)
 
+        # 导航按钮（设置置底：先加其余项，末尾单独放置）
         self.nav_buttons: list[QPushButton] = []
-        for name in NAV_PAGES:
+        settings_btn: QPushButton | None = None
+        for index, name in enumerate(NAV_PAGES):
             btn = QPushButton(name)
             btn.setObjectName("NavButton")
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            side_layout.addWidget(btn)
             self.nav_buttons.append(btn)
+            if index == 6:
+                settings_btn = btn
+                continue
+            side_layout.addWidget(btn)
 
         side_layout.addStretch(1)
+        if settings_btn is not None:
+            side_layout.addWidget(settings_btn)
+
         version_label = QLabel(f"v{APP_VERSION} V2")
         version_label.setObjectName("VersionLabel")
         side_layout.addWidget(version_label)

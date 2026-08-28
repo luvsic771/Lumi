@@ -1,8 +1,8 @@
-/* ============ Lumi 暗色主题 ============
-   风格：现代 AI 科技风（参考 Fluent / Notion / Linear）
-   主色：深蓝 #4A6CF7 / 紫 #6C5CE7
-   背景：主窗 #1E2230 / 侧栏 #171B27 / 悬停 #232A3C / 选中 #2A3150
-   文字：主 #E8EAF2 / 次级 #9AA1B5 / 弱 #6B7388
+/* ============ Lumi 暗色主题 V2 ============
+   风格：现代 AI 科技风（参考主流 AI 桌面助手/Fluent）
+   主色：紫荧光 #8B5CF6 / 副 #A78BFA
+   背景：主窗 #0F1120 / 侧栏 #0A0C16 / 卡片 #171A2C / 悬停 #1E2236 / 选中 #2A2E45
+   文字：主 #EDEFF7 / 次级 #9299AD / 弱 #5E6577
 */
 
 * {
@@ -16,51 +16,65 @@ QMainWindow {
 
 /* 外层圆角容器（配合 WA_TranslucentBackground 与阴影） */
 #RootContainer {
-    background: #1E2230;
-    border-radius: 14px;
+    background: #0F1120;
+    border-radius: 16px;
 }
 
 /* 左侧导航栏 */
 #SideBar {
-    background: #171B27;
-    border-top-left-radius: 14px;
-    border-bottom-left-radius: 14px;
+    background: #0A0C16;
+    border-top-left-radius: 16px;
+    border-bottom-left-radius: 16px;
+    border-right: 1px solid #1C2033;
 }
 
 #ContentArea {
     background: transparent;
 }
 
+/* 侧栏头部（Logo + 副标题） */
+#SideHeader {
+    color: #EDEFF7;
+    font-size: 19px;
+    font-weight: bold;
+}
+#SideHeaderSub {
+    color: #6B7288;
+    font-size: 11px;
+}
+
 #SideLogo {
-    color: #E8EAF2;
+    color: #EDEFF7;
     font-size: 18px;
     font-weight: bold;
     padding: 4px 8px;
 }
 
 #VersionLabel {
-    color: #5A6178;
+    color: #4A5068;
     font-size: 11px;
     padding: 4px 8px;
 }
 
 QPushButton#NavButton {
     background: transparent;
-    color: #9AA1B5;
+    color: #9299AD;
     border: none;
-    border-radius: 8px;
+    border-radius: 10px;
     padding: 10px 14px;
     text-align: left;
     font-size: 14px;
+    font-weight: 500;
 }
 QPushButton#NavButton:hover {
-    background: #232A3C;
-    color: #E8EAF2;
+    background: #1A1E32;
+    color: #EDEFF7;
 }
 QPushButton#NavButton:checked {
-    background: #2A3150;
-    color: #8B9CF8;
+    background: #232746;
+    color: #C4B5FD;
     font-weight: bold;
+    border-left: 3px solid #8B5CF6;
 }
 
 /* 标题栏 */
@@ -114,18 +128,19 @@ QPushButton#CloseButton:hover {
 }
 
 QPushButton#PrimaryButton {
-    background: #4A6CF7;
+    background: #8B5CF6;
     color: #FFFFFF;
     border: none;
-    border-radius: 8px;
+    border-radius: 9px;
     padding: 8px 16px;
     font-size: 13px;
+    font-weight: bold;
 }
 QPushButton#PrimaryButton:hover {
-    background: #5B7BF8;
+    background: #9B6FF7;
 }
 QPushButton#PrimaryButton:pressed {
-    background: #3D5CE0;
+    background: #7C4CE0;
 }
 
 #NoteList {
@@ -435,38 +450,38 @@ QMenu::separator {
 /* ============ 今日 / 规划 / 历史 页（V2） ============ */
 /* 圆角卡片 */
 #Card {
-    background: #232A3C;
-    border-radius: 12px;
-    border: 1px solid transparent;
+    background: #171A2C;
+    border-radius: 14px;
+    border: 1px solid #20253A;
 }
 #CardTitle {
-    color: #E8EAF2;
+    color: #EDEFF7;
     font-size: 15px;
     font-weight: bold;
 }
 #CardHint {
-    color: #8A92A8;
+    color: #8A91A8;
     font-size: 12px;
 }
 #StatValue {
-    color: #8B9CF8;
+    color: #C4B5FD;
     font-size: 22px;
     font-weight: bold;
 }
 
 /* 进度条 */
 QProgressBar {
-    background: #2A3150;
+    background: #242940;
     border: none;
     border-radius: 6px;
     min-height: 10px;
     max-height: 10px;
-    color: #E8EAF2;
+    color: #EDEFF7;
     font-size: 10px;
     text-align: center;
 }
 QProgressBar::chunk {
-    background: #4A6CF7;
+    background: #8B5CF6;
     border-radius: 6px;
 }
 
@@ -536,4 +551,61 @@ QScrollBar::handle:vertical:hover {
 }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0;
+}
+
+/* ============ V2 视觉升级（参考主流 AI 桌面助手） ============ */
+/* 首页问候 */
+#GreetingTitle {
+    color: #EDEFF7;
+    font-size: 21px;
+    font-weight: bold;
+}
+#GreetingDate {
+    color: #8A91A8;
+    font-size: 12px;
+}
+
+/* 数据卡（彩色顶边/图标） */
+#StatCard {
+    background: #171A2C;
+    border-radius: 14px;
+    border: 1px solid #20253A;
+}
+#StatCardTitle {
+    color: #8A91A8;
+    font-size: 12px;
+}
+#StatCardValue {
+    color: #EDEFF7;
+    font-size: 24px;
+    font-weight: bold;
+}
+#StatCardHint {
+    color: #6E7590;
+    font-size: 11px;
+}
+#StatCardIcon {
+    font-size: 20px;
+}
+
+/* 优先级徽章（高/中/低） */
+#PrioHigh { background: rgba(248,113,113,42); color: #F87171; border-radius: 6px; padding: 1px 9px; font-size: 11px; font-weight: bold; }
+#PrioMed  { background: rgba(251,146,60,42); color: #FBA03C; border-radius: 6px; padding: 1px 9px; font-size: 11px; font-weight: bold; }
+#PrioLow  { background: rgba(52,211,153,42); color: #34D399; border-radius: 6px; padding: 1px 9px; font-size: 11px; font-weight: bold; }
+
+/* 大环形专注进度标签 */
+#FocusRingCaption {
+    color: #8A91A8;
+    font-size: 12px;
+}
+
+/* 底部小贴士横幅 */
+#TipBar {
+    background: #171A2C;
+    border-radius: 12px;
+    border: 1px solid #20253A;
+}
+#TipText {
+    color: #B7BDD1;
+    font-size: 12px;
 }
