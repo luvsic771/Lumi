@@ -353,7 +353,7 @@ class TodayView(QWidget):
         card = QFrame()
         card.setObjectName("StatCard")
         card.setStyleSheet(
-            f"#StatCard {{ border-top: 3px solid {accent}; border-radius: 14px; }}"
+            f"#StatCard {{ background: #1D2233; border-top: 3px solid {accent}; border-radius: 14px; border: 1px solid #20253A; }}"
         )
         card.setMinimumWidth(150)
         cl = QVBoxLayout(card)
