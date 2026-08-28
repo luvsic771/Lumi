@@ -51,24 +51,24 @@ def test_start_pause_resume(qt_app, tmp_path):
     view.deleteLater()
 
 
-def test_tick_decrements_remaining(qt_app, tmp_path):
-    """每秒 tick 递减剩余时间。"""
-    view, _ = _make_view(tmp_path)
+def test_tick_uses_focus_manager_remaining(qt_app, tmp_path):
+    """V2.1：每秒 tick 从 FocusManager 读取剩余（与当前专注同源，无本地第二计时器）。"""
+    view, focus = _make_view(tmp_path)
     view._on_start_pause()
-    before = view._remaining_seconds
-    view._on_tick()
-    assert view._remaining_seconds == before - 1
+    remain = focus.remaining_seconds()
+    assert 0 < remain <= 25 * 60
+    view._on_tick()  # tick 仅驱动刷新，不崩
+    assert view.ring is not None
     view.deleteLater()
 
 
-def test_tick_to_zero_finishes_session(qt_app, tmp_path):
-    """倒计时结束：写库 + 复位 + 统计刷新。"""
+def test_tick_to_zero_finishes_session(qt_app, tmp_path, monkeypatch):
+    """倒计时结束（remaining=0）：写库 + 复位 + 统计刷新。"""
     view, focus = _make_view(tmp_path)
     view._on_start_pause()
-    view._remaining_seconds = 1
+    monkeypatch.setattr(view.focus_manager, "remaining_seconds", lambda: 0.0)
     view._on_tick()
     assert view._state == "idle"
-    assert view._remaining_seconds == view._total_seconds
     record = focus.history(limit=1)[0]
     assert record.finished is True
     view.deleteLater()

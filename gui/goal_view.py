@@ -104,6 +104,12 @@ class GoalDialog(QDialog):
         self.progress_spin.setSuffix(" %")
         form.addRow("进度", self.progress_spin)
 
+        # V2.1 进度模式：auto(任务完成率) / manual(手动)
+        self.progress_mode_combo = QComboBox()
+        self.progress_mode_combo.addItem("自动（按关联任务完成率）", "auto")
+        self.progress_mode_combo.addItem("手动", "manual")
+        form.addRow("进度模式", self.progress_mode_combo)
+
         self.lay.addLayout(form)
 
         self.button_box = QDialogButtonBox(
@@ -131,6 +137,9 @@ class GoalDialog(QDialog):
             self.deadline_check.setChecked(True)
             self.deadline_edit.setDate(QDate(deadline.year, deadline.month, deadline.day))
         self.progress_spin.setValue(int(getattr(goal, "progress", 0) or 0))
+        mode = getattr(goal, "progress_mode", "auto")
+        midx = self.progress_mode_combo.findData(mode)
+        self.progress_mode_combo.setCurrentIndex(max(0, midx))
 
     def _on_accept(self) -> None:
         if not self.name_edit.text().strip():
@@ -154,6 +163,7 @@ class GoalDialog(QDialog):
             "start_at": self._date_or_none(self.start_check, self.start_edit),
             "deadline": self._date_or_none(self.deadline_check, self.deadline_edit),
             "progress": self.progress_spin.value(),
+            "progress_mode": self.progress_mode_combo.currentData(),
         }
 
 
@@ -165,10 +175,15 @@ class GoalCard(QFrame):
     progress_changed = Signal(int, int)  # (goal_id, value)
     status_changed = Signal(int, str)  # (goal_id, status)
 
-    def __init__(self, goal, depth: int = 0, parent: QWidget | None = None) -> None:
+    def __init__(self, goal, depth: int = 0, progress: int | None = None,
+                 progress_mode: str = "manual", progress_meta: str = "",
+                 parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.goal_id = goal.id
         self.depth = depth
+        self._progress = progress if progress is not None else int(getattr(goal, "progress", 0) or 0)
+        self._mode = progress_mode if progress_mode in ("auto", "manual") else "manual"
+        self._progress_meta = progress_meta
         self.setObjectName("Card")
         self._build_ui(goal)
 
@@ -179,12 +194,19 @@ class GoalCard(QFrame):
         if self.depth:
             lay.setContentsMargins(24, 12, 14, 12)
 
-        # 第一行：名称 + 类型徽章 + 状态 + 编辑/删除
+        # 第一行：名称 + 进度模式徽章 + 类型徽章 + 状态 + 编辑/删除
         head = QHBoxLayout()
         head.setSpacing(8)
         self.name_label = QLabel(getattr(goal, "name", ""))
         self.name_label.setObjectName("TaskTitle")
         head.addWidget(self.name_label)
+
+        # V2.1 进度模式徽章：自动(绿) / 手动(蓝紫)
+        self.mode_badge = QLabel("自动" if self._mode == "auto" else "手动")
+        self.mode_badge.setObjectName("GoalTypeBadge")
+        mode_color = "#4ADE80" if self._mode == "auto" else "#7C8CF8"
+        self.mode_badge.setStyleSheet(f"color: {mode_color};")
+        head.addWidget(self.mode_badge)
 
         gtype = getattr(goal, "type", "week")
         badge = QLabel(TYPE_LABELS.get(gtype, gtype))
@@ -216,28 +238,35 @@ class GoalCard(QFrame):
         head.addWidget(self.del_btn)
         lay.addLayout(head)
 
-        # 第二行：进度条 + 进度值 + 截止
+        # 第二行：进度条 + 进度值（auto 模式禁用手动输入，进度由任务完成率计算）
         mid = QHBoxLayout()
         mid.setSpacing(8)
         self.progress_bar = QProgressBar()
         self.progress_bar.setObjectName("ProgressBar")
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(int(getattr(goal, "progress", 0) or 0))
+        self.progress_bar.setValue(self._progress)
         mid.addWidget(self.progress_bar, 1)
         self.progress_spin = QSpinBox()
         self.progress_spin.setRange(0, 100)
         self.progress_spin.setSuffix("%")
-        self.progress_spin.setValue(int(getattr(goal, "progress", 0) or 0))
+        self.progress_spin.setValue(self._progress)
+        if self._mode == "auto":
+            self.progress_spin.setEnabled(False)  # 自动进度不可手改
+            self.progress_spin.setToolTip("自动进度：由关联任务完成情况计算")
+        else:
+            self.progress_spin.setToolTip("手动进度：由你自行调整")
         self.progress_spin.valueChanged.connect(
             lambda v: self._on_progress_input(v)
         )
         mid.addWidget(self.progress_spin)
         lay.addLayout(mid)
 
-        # 第三行：截止时间 + 描述摘录
+        # 第三行：进度说明（自动=任务 x/y 项）+ 截止 + 描述摘录
         deadline = getattr(goal, "deadline", None)
         desc_parts = []
+        if self._mode == "auto":
+            desc_parts.append(self._progress_meta or "未关联任务")
         if deadline:
             desc_parts.append(f"截止 {deadline:%Y-%m-%d}")
         desc = getattr(goal, "description", "") or ""
@@ -248,7 +277,7 @@ class GoalCard(QFrame):
         lay.addWidget(self.meta_label)
 
     def _on_progress_input(self, value: int) -> None:
-        """进度值变化：同步滑块/进度条并上报。"""
+        """进度值变化：同步滑块/进度条并上报（auto 模式已禁用不会触发）。"""
         self.progress_bar.setValue(value)
         self.progress_changed.emit(self.goal_id, value)
 
@@ -403,7 +432,19 @@ class GoalView(QWidget):
             self.container_layout.addWidget(hint)
         else:
             for goal, depth in items:
-                card = GoalCard(goal, depth=depth)
+                # V2.1：按进度模式计算展示值（auto=任务完成率 / manual=存储值）
+                try:
+                    eff = self.goal_manager.effective_progress(goal.id)
+                    done, total = self.goal_manager.auto_progress(goal.id)
+                except Exception:  # noqa: BLE001  # 假 service 缺省
+                    eff = int(getattr(goal, "progress", 0) or 0)
+                    done, total = (0, 0)
+                mode = getattr(goal, "progress_mode", "manual")
+                meta = ""
+                if mode == "auto":
+                    meta = f"已完成 {done}/{total} 项" if total else "未关联任务"
+                card = GoalCard(goal, depth=depth, progress=eff,
+                                progress_mode=mode, progress_meta=meta)
                 card.edit_requested.connect(self._edit_goal)
                 card.delete_requested.connect(self._delete_goal)
                 card.progress_changed.connect(self._on_progress)

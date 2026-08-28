@@ -351,14 +351,17 @@ class PomodoroView(QWidget):
             self._timer.start()
             self.state_label.setText("专注中… 加油！")
         elif self._state == "running":
+            self.focus_manager.pause()  # V2.1：计时状态统一由 FocusManager 管理
             self._state = "paused"
             self._timer.stop()
             self.state_label.setText("已暂停")
         else:  # paused -> 继续
+            self.focus_manager.resume()
             self._state = "running"
             self._timer.start()
             self.state_label.setText("专注中… 加油！")
         self._update_buttons()
+        self._update_display()
 
     def _on_reset(self) -> None:
         self._timer.stop()
@@ -382,9 +385,9 @@ class PomodoroView(QWidget):
         self._update_display()
 
     def _on_tick(self) -> None:
-        self._remaining_seconds -= 1
-        if self._remaining_seconds <= 0:
-            self._remaining_seconds = 0
+        """每秒刷新：剩余时间统一来自 FocusManager（与当前专注同源）。"""
+        remain = self.focus_manager.remaining_seconds()
+        if remain <= 0 and self.focus_manager.is_running:
             self._timer.stop()
             self.focus_manager.finish()
             self._refresh_stats()
@@ -404,7 +407,11 @@ class PomodoroView(QWidget):
             self.start_btn.setText("▶ 开始专注")
 
     def _update_display(self) -> None:
-        minutes, seconds = divmod(self._remaining_seconds, 60)
+        if self._state == "idle" and not self.focus_manager.is_running:
+            remain = self._total_seconds  # 空闲：预显本次总时长
+        else:
+            remain = int(self.focus_manager.remaining_seconds())
+        minutes, seconds = divmod(max(0, remain), 60)
         text = f"{minutes:02d}:{seconds:02d}"
-        ratio = self._remaining_seconds / self._total_seconds if self._total_seconds else 0
+        ratio = remain / self._total_seconds if self._total_seconds else 0
         self.ring.set_progress(ratio, text)

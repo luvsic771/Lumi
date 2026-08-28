@@ -15,11 +15,15 @@ from core.models import Focus
 
 
 class FocusManager:
-    """专注会话数据服务。"""
+    """专注会话数据服务（V2.1：唯一计时状态源，番茄钟/当前专注同源）。"""
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._factory = session_factory
         self._current: Focus | None = None
+        # V2.1 计时状态：暂停时冻结 elapsed，续跑后连续（不修改 DB start_at）
+        self._paused = False
+        self._paused_elapsed = 0.0
+        self._resume_base: datetime | None = None
 
     # ---- 会话控制 ----
     @property
@@ -27,11 +31,56 @@ class FocusManager:
         """是否处于进行中的专注会话（已开始且未结束）。"""
         return self._current is not None and self._current.end_at is None
 
+    @property
+    def is_paused(self) -> bool:
+        """是否处于暂停状态。"""
+        return self._current is not None and self._paused and self._current.end_at is None
+
+    def state(self) -> str:
+        """计时状态：idle / running / paused（今日页与番茄钟共用）。"""
+        if self._current is None or self._current.end_at is not None:
+            return "idle"
+        return "paused" if self._paused else "running"
+
+    # ---- V2.1 计时状态（番茄钟与「当前专注」同源） ----
+    def elapsed_seconds(self) -> float:
+        """已专注秒数：运行中=实际流逝；暂停=冻结值。"""
+        if self._current is None:
+            return 0.0
+        if self._paused:
+            return self._paused_elapsed
+        if self._resume_base is not None:
+            return self._paused_elapsed + (datetime.now() - self._resume_base).total_seconds()
+        return (datetime.now() - self._current.start_at).total_seconds()
+
+    def remaining_seconds(self) -> float:
+        """剩余秒数（唯一来源：番茄钟与当前专注显示一致）。"""
+        if self._current is None:
+            return 0.0
+        duration = (getattr(self._current, "duration_min", 25) or 25) * 60
+        return max(0.0, duration - self.elapsed_seconds())
+
+    def pause(self) -> None:
+        """暂停：冻结当前 elapsed。"""
+        if self.is_running and not self._paused:
+            self._paused_elapsed = self.elapsed_seconds()
+            self._resume_base = None
+            self._paused = True
+
+    def resume(self) -> None:
+        """继续：以当前时刻为基准续跑（elapsed 连续）。"""
+        if self.is_running and self._paused:
+            self._resume_base = datetime.now()
+            self._paused = False
+
     def start(self, duration_min: int = 25, task_id: int | None = None,
               note: str = "") -> Focus:
         """开始一个新的专注会话（重复调用先关闭旧会话）。"""
         if self.is_running:
             self.interrupt()
+        self._paused = False
+        self._paused_elapsed = 0.0
+        self._resume_base = None
         with session_scope(self._factory) as session:
             focus = Focus(
                 task_id=task_id,

@@ -148,3 +148,65 @@ def test_goal_changed_signal_on_mutations(tmp_path):
     manager.delete(goal.id)
     assert len(fired) == 4
     engine.dispose()
+
+
+def test_auto_progress_from_tasks(tmp_path):
+    """auto 模式：进度 = 关联任务完成率（V2.1 进度数据来源真实）。"""
+    from core.task_manager import TaskManager
+
+    engine = create_db_engine(tmp_path / "g.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    gm = GoalManager(factory)
+    tm = TaskManager(factory)
+
+    goal = gm.create(name="自动目标", progress_mode="auto")
+    t1 = tm.create(title="任务1", goal_id=goal.id)
+    t2 = tm.create(title="任务2", goal_id=goal.id)
+    t3 = tm.create(title="无关任务")  # 不关联该目标
+    tm.complete(t1.id)
+
+    assert gm.auto_progress(goal.id) == (1, 2)
+    assert gm.effective_progress(goal.id) == 50
+    engine.dispose()
+
+
+def test_manual_progress_uses_stored(tmp_path):
+    """manual 模式：进度 = 存储值（用户自调）。"""
+    engine = create_db_engine(tmp_path / "g.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    gm = GoalManager(factory)
+
+    goal = gm.create(name="手动目标", progress_mode="manual")
+    gm.set_progress(goal.id, 40)
+    assert gm.effective_progress(goal.id) == 40
+    engine.dispose()
+
+
+def test_auto_progress_no_tasks(tmp_path):
+    """auto 模式无关联任务：0%（不凭空增长）。"""
+    engine = create_db_engine(tmp_path / "g.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    gm = GoalManager(factory)
+
+    goal = gm.create(name="空目标", progress_mode="auto")
+    assert gm.auto_progress(goal.id) == (0, 0)
+    assert gm.effective_progress(goal.id) == 0
+    engine.dispose()
+
+
+def test_create_invalid_progress_mode(tmp_path):
+    """非法进度模式拒绝创建。"""
+    engine = create_db_engine(tmp_path / "g.db")
+    init_db(engine)
+    factory = create_session_factory(engine)
+    gm = GoalManager(factory)
+    try:
+        gm.create(name="x", progress_mode="bad")
+        raised = False
+    except ValueError:
+        raised = True
+    assert raised
+    engine.dispose()

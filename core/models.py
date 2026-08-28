@@ -126,6 +126,8 @@ class Goal(Base):
     start_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     deadline: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     progress: Mapped[int] = mapped_column(Integer, default=0)         # 0-100
+    # V2.1：进度模式 auto=按关联任务完成率自动计算 / manual=手动设置
+    progress_mode: Mapped[str] = mapped_column(String(10), default="auto")
     status: Mapped[str] = mapped_column(String(10), default=GOAL_STATUS_NOT_STARTED)
     notes: Mapped[str] = mapped_column(Text, default="")              # 备注
     parent_goal_id: Mapped[Optional[int]] = mapped_column(

@@ -100,6 +100,32 @@ def test_reset_discards_current(env):
     assert records[0].finished is False
 
 
+def test_timer_state_pause_resume(env):
+    """V2.1 计时状态：elapsed/remaining 同源；pause 冻结；resume 连续；state 正确。"""
+    import time
+
+    focus, _ = env
+    assert focus.state() == "idle"
+
+    focus.start(duration_min=25)
+    assert focus.state() == "running"
+    assert 0 < focus.remaining_seconds() <= 25 * 60
+
+    focus.pause()
+    assert focus.state() == "paused"
+    frozen = focus.remaining_seconds()
+    time.sleep(0.05)
+    assert focus.remaining_seconds() == frozen  # 暂停冻结，不再流逝
+
+    focus.resume()
+    assert focus.state() == "running"
+    time.sleep(0.05)
+    assert focus.remaining_seconds() <= frozen  # 续跑后继续流逝
+
+    focus.finish()
+    assert focus.state() == "idle"
+
+
 def test_records_by_date(env):
     """按日查询专注记录。"""
     focus, _ = env

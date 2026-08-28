@@ -108,6 +108,18 @@ def _run_light_migrations(engine: Engine) -> None:
             )
         )
 
+    # V2.1：goals 表缺 progress_mode 则补齐；旧目标默认手动进度（保留原行为）
+    if "goals" in tables:
+        goal_cols = _columns_of(engine, "goals")
+        if "progress_mode" not in goal_cols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text('ALTER TABLE goals ADD COLUMN "progress_mode" VARCHAR(10) DEFAULT \'manual\'')
+                )
+                conn.execute(
+                    text("UPDATE goals SET progress_mode = 'manual' WHERE progress_mode IS NULL")
+                )
+
 
 def _columns_of(engine: Engine, table: str) -> set[str]:
     """通过 PRAGMA table_info 读取指定表的列名集合。"""

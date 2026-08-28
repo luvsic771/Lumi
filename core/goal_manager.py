@@ -21,8 +21,11 @@ from core.models import (
 # 允许通过 update() 修改的字段白名单
 _UPDATABLE_FIELDS = frozenset(
     {"name", "description", "type", "start_at", "deadline",
-     "progress", "status", "notes", "parent_goal_id"}
+     "progress", "status", "notes", "parent_goal_id", "progress_mode"}
 )
+
+# V2.1 进度模式：auto=按关联任务完成率自动计算 / manual=手动设置
+PROGRESS_MODES = ("auto", "manual")
 
 
 class GoalManager(QObject):
@@ -43,10 +46,16 @@ class GoalManager(QObject):
         start_at: datetime | None = None,
         deadline: datetime | None = None,
         parent_goal_id: int | None = None,
+        progress_mode: str = "auto",
     ) -> Goal:
-        """创建目标（name 必填）。"""
+        """创建目标（name 必填）。
+
+        :param progress_mode: auto(按关联任务完成率计算) / manual(手动设置)
+        """
         if not name or not name.strip():
             raise ValueError("目标名称不能为空")
+        if progress_mode not in PROGRESS_MODES:
+            raise ValueError(f"非法进度模式: {progress_mode}")
         with self._session() as session:
             goal = Goal(
                 name=name.strip(),
@@ -56,6 +65,7 @@ class GoalManager(QObject):
                 deadline=deadline,
                 parent_goal_id=parent_goal_id,
                 progress=0,
+                progress_mode=progress_mode,
                 status=GOAL_STATUS_NOT_STARTED,
             )
             session.add(goal)
@@ -146,6 +156,26 @@ class GoalManager(QObject):
                 deleted = True
         if deleted:
             self.goal_changed.emit()  # 提交完成后发出
+
+    # ---- V2.1 进度模式 ----
+    def auto_progress(self, goal_id: int) -> tuple[int, int]:
+        """关联任务完成情况：(已完成数, 总数)（auto 模式进度数据来源）。"""
+        from core.models import Task, TaskStatus
+
+        with self._session() as session:
+            tasks = session.query(Task).filter(Task.goal_id == goal_id).all()
+        done = sum(1 for t in tasks if t.status == TaskStatus.COMPLETED)
+        return done, len(tasks)
+
+    def effective_progress(self, goal_id: int) -> int:
+        """实际展示进度：auto=按关联任务完成率计算；manual=存储值。"""
+        goal = self.get(goal_id)
+        if goal is None:
+            return 0
+        if getattr(goal, "progress_mode", "manual") == "auto":
+            done, total = self.auto_progress(goal_id)
+            return int(done / total * 100) if total else 0
+        return int(getattr(goal, "progress", 0) or 0)
 
     # ---- 层级 ----
     def children(self, goal_id: int) -> list[Goal]:
