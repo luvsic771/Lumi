@@ -31,7 +31,7 @@ from core.task_manager import TaskManager
 
 
 class ChatWorker(QThread):
-    """后台调用 LLM 的工作线程。"""
+    """后台工作线程：意图解析（可能走 LLM 网络）+ 聊天，不阻塞 UI。"""
 
     reply_ready = Signal(str, bool)  # (回复文本, 是否成功)
 
@@ -39,23 +39,53 @@ class ChatWorker(QThread):
         self,
         llm: LLMClient,
         messages: list[dict[str, str]],
+        user_text: str = "",
+        intent_parser=None,    # noqa: ANN001  # IntentParser
+        task_manager=None,     # noqa: ANN001  # TaskManager
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._llm = llm
         self._messages = messages
+        self._user_text = user_text
+        self._intent_parser = intent_parser
+        self._task_manager = task_manager
 
     def run(self) -> None:
+        # 意图解析（含 LLM 网络调用）在工作线程执行，UI 不会因网络卡死
+        task_note = self._resolve_intent()
         try:
             reply = self._llm.chat(self._messages)
-            self.reply_ready.emit(reply, True)
+            self.reply_ready.emit(reply + task_note, True)
         except LLMNotConfiguredError as exc:
             self.reply_ready.emit(
-                f"⚠️ {exc}\n请在 config/config.yaml 的 ai.api_key 填入 DeepSeek API Key 后重启。",
+                f"⚠️ {exc}\n请在 config/config.yaml 的 ai.api_key 填入 DeepSeek API Key 后重启。"
+                + task_note,
                 False,
             )
         except Exception as exc:  # noqa: BLE001  # 网络/解析错误统一反馈
-            self.reply_ready.emit(f"⚠️ AI 调用失败：{exc}", False)
+            self.reply_ready.emit(f"⚠️ AI 调用失败：{exc}" + task_note, False)
+
+    def _resolve_intent(self) -> str:
+        """线程内意图解析；命中建任务则创建并返回确认文本（解析失败不阻断聊天）。"""
+        if not (self._intent_parser and self._user_text):
+            return ""
+        try:
+            intent = self._intent_parser.parse(self._user_text)
+            if intent.should_create_task:
+                task = self._task_manager.create(
+                    title=intent.task or self._user_text,
+                    content=intent.content or "",
+                    category=intent.category or "学习",
+                    priority=intent.priority or 2,
+                    due_at=intent.due_at,
+                    remind_at=intent.remind_at,
+                )
+                time_text = f"，提醒 {task.remind_at:%H:%M}" if task.remind_at else ""
+                return f"\n\n✅ 已自动创建任务「{task.title}」{time_text}"
+        except Exception:  # noqa: BLE001  # 解析/建任务失败不阻断聊天
+            pass
+        return ""
 
 
 class AgentWorker(QThread):
@@ -105,7 +135,6 @@ class ChatView(QWidget):
         # 有界对话上下文：Token 预算内滑动窗口，防止历史无限膨胀
         self._ctx = ChatContext()
         self._worker: QThread | None = None
-        self._pending_task_note: str | None = None
         self._build_ui()
         self._append_message("助手", "你好，我是 Lumi ✦\n可以问我任何问题，也可以说\"晚上8点提醒我学习SpringBoot\"让我帮你建任务。\n勾选「Agent」可让我自动规划并调用工具完成任务。")
 
@@ -195,26 +224,7 @@ class ChatView(QWidget):
         self._append_message("用户", text)
         self._ctx.add_user(text)
 
-        # 意图解析 -> 自动建任务
-        self._pending_task_note = None
-        intent = self.intent_parser.parse(text)
-        if intent.should_create_task:
-            task = self.task_manager.create(
-                title=intent.task or text,
-                content=intent.content or "",
-                category=intent.category or "学习",
-                priority=intent.priority or 2,
-                due_at=intent.due_at,
-                remind_at=intent.remind_at,
-            )
-            time_text = (
-                f"，提醒 {task.remind_at:%H:%M}" if task.remind_at else ""
-            )
-            self._pending_task_note = (
-                f"\n\n✅ 已自动创建任务「{task.title}」{time_text}"
-            )
-
-        # 启动工作线程（Agent 模式或普通聊天）
+        # 启动工作线程（Agent 模式或普通聊天）；意图解析在线程内完成，不阻塞 UI
         self._set_busy(True)
         if self.agent is not None and self.agent_check.isChecked():
             worker: QThread = AgentWorker(self.agent, text, parent=self)
@@ -224,7 +234,12 @@ class ChatView(QWidget):
                 self.memory.build_memory_block() if self.memory is not None else None
             )
             worker = ChatWorker(
-                self.llm, self._ctx.build(memory_block=memory_block), parent=self
+                self.llm,
+                self._ctx.build(memory_block=memory_block),
+                user_text=text,
+                intent_parser=self.intent_parser,
+                task_manager=self.task_manager,
+                parent=self,
             )
         if isinstance(worker, AgentWorker):
             worker.result_ready.connect(self._on_reply)
@@ -235,9 +250,7 @@ class ChatView(QWidget):
         worker.start()
 
     def _on_reply(self, reply: str, ok: bool) -> None:
-        # 任务确认始终追加（即使 AI 回复失败，本地建任务也已成功）
-        if self._pending_task_note:
-            reply = reply + self._pending_task_note
+        """收到回复（已含工作线程生成的任务确认文本）。"""
         self._ctx.add_assistant(reply)
         self._append_message("助手", reply)
 
