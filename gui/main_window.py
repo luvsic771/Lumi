@@ -306,14 +306,24 @@ class MainWindow(QMainWindow):
 
     # ---- 时间提醒 ----
     def _setup_reminders(self) -> None:
-        """创建提醒服务与调度器（托盘隐藏时依然工作）。"""
+        """创建提醒服务与调度器（托盘隐藏时依然工作；运行中跨天自动归档并刷新页面）。"""
         self.reminder_service = ReminderService(self.context.session_factory)
         self.reminder_service.on_remind = self._show_reminder
         interval_ms = self.context.config.reminder.scan_interval_seconds * 1000
         self.reminder_scheduler = ReminderScheduler(
-            self.reminder_service, interval_ms, parent=self
+            self.reminder_service,
+            interval_ms,
+            parent=self,
+            day_manager=self.day_manager,
+            on_day_changed=lambda _info: self._refresh_after_day_change(),
         )
         self.reminder_scheduler.start()
+
+    def _refresh_after_day_change(self) -> None:
+        """跨天后刷新今日/任务/规划页面（归档昨天的数据、进入新的一天）。"""
+        self.today_view.reload()
+        self.task_view.reload()
+        self.goal_view.reload()
 
     def _show_reminder(self, task) -> None:  # noqa: ANN001
         """到期任务 -> 弹出提醒窗口。"""
