@@ -163,6 +163,13 @@ class _TodayLayoutDialog(QDialog):
         self.setWindowTitle("自定义今日页布局")
         self.setMinimumWidth(320)
         self._checks: dict[str, QCheckBox] = {}
+        # QDialog 默认浅色背景，须显式深色 + 浅色文字（否则浅底白字不可见）
+        self.setObjectName("TodayLayoutDialog")
+        self.setStyleSheet(
+            "QDialog#TodayLayoutDialog { background: #1E2230; }"
+            "QDialog#TodayLayoutDialog QLabel { color: #9AA1B5; }"
+            "QDialog#TodayLayoutDialog QCheckBox { color: #E8EAF2; }"
+        )
 
         layout = QVBoxLayout(self)
         layout.setSpacing(6)

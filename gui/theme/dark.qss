@@ -309,6 +309,17 @@ QCheckBox#SettingCheck {
     spacing: 8px;
     font-size: 13px;
 }
+
+/* 对话框统一深色（QDialog 默认浅底会与暗色主题冲突，浅字被吞） */
+QDialog {
+    background: #1E2230;
+}
+QDialog QLabel {
+    color: #9AA1B5;
+}
+QDialog QCheckBox {
+    color: #E8EAF2;
+}
 #AboutText {
     color: #9AA1B5;
     font-size: 13px;
